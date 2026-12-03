@@ -67,7 +67,13 @@ uv run python main.py
 Open **http://localhost:8000** in your browser.
 
 - Drag & drop any `.pcap` / `.pcapng` file onto the upload zone, **or**
-- Click **"Load Demo Sample"** to analyse the built-in attack traffic capture.
+- Click **"Load Attack Traffic Demo"** to analyse the built-in attack traffic capture.
+- Explore the **Interactive SOC 2.0 Forensics Console**:
+  - **Skeleton Loading**: High-tech multi-stage pipeline simulation with shimmering loaders.
+  - **Analyst Authentication & Role Clearance**: Switch between Lead SOC Analyst, Forensics Specialist, Incident Responder, and Auditor.
+  - **Clickable Charts & KPI Drill-Down**: Click any chart slice, severity bar, timeline point, IOC row, or KPI card to isolate and filter packets in real time.
+  - **Pop & Pulse Animations**: Dynamic threat posture banner, CVSS score counter roll-ups, and animated severity badges.
+  - **Built-in Web Audio SFX**: Pure synthesized audio feedback for tactile security operations (toggleable via navbar).
 
 ---
 

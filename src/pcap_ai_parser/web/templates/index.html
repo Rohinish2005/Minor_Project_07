@@ -3,429 +3,1260 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PacketParser-AI — Forensic Dashboard</title>
+  <title>PacketParser-AI — Cyber Forensic SOC Console &amp; Explainable ML</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       theme: {
         extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-          colors: {
-            surface: {
-              DEFAULT: '#0d1117',
-              card:    '#161b22',
-              border:  '#21262d',
-              hover:   '#1c2128',
-            },
-            accent: { DEFAULT: '#58a6ff', dim: '#1f3858' },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'Courier New', 'monospace']
           },
-        },
-      },
+          colors: {
+            cyber: {
+              bg: '#0a0e17',
+              surface: '#111726',
+              card: '#161f33',
+              border: '#23304a',
+              borderLight: '#32456a',
+              blue: '#00f0ff',
+              cyan: '#38bdf8',
+              accent: '#6366f1',
+              red: '#ff3366',
+              amber: '#f59e0b',
+              green: '#10b981',
+            }
+          }
+        }
+      }
     };
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; }
 
     body {
-      background: #0d1117;
-      color: #e6edf3;
+      background-color: #090d16;
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 60%),
+        radial-gradient(circle at 100% 100%, rgba(99, 102, 241, 0.05) 0%, transparent 50%),
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+      color: #e2e8f0;
       font-family: 'Inter', system-ui, sans-serif;
       min-height: 100vh;
+      overflow-x: hidden;
     }
 
-    /* ── Scrollbar ── */
-    ::-webkit-scrollbar              { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-track        { background: #0d1117; }
-    ::-webkit-scrollbar-thumb        { background: #30363d; border-radius: 99px; }
-    ::-webkit-scrollbar-thumb:hover  { background: #484f58; }
+    ::-webkit-scrollbar              { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track        { background: #090d16; }
+    ::-webkit-scrollbar-thumb        { background: #23304a; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover  { background: #38bdf8; }
 
-    /* ── Mono font ── */
-    .mono { font-family: 'JetBrains Mono', 'Courier New', monospace; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
 
-    /* ── Drop zone ── */
-    #drop-zone {
-      border: 1.5px dashed #30363d;
+    /* ── Shimmer & Skeleton Loading ── */
+    @keyframes shimmer {
+      0%   { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .skeleton-box {
+      background: linear-gradient(90deg, #131c2e 25%, #1f2d47 50%, #131c2e 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.8s infinite ease-in-out;
+      border-radius: 6px;
+    }
+
+    /* ── KPI Pop Animations ── */
+    @keyframes popIn {
+      0%   { opacity: 0; transform: scale(0.88) translateY(18px); }
+      70%  { transform: scale(1.03) translateY(-3px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .delay-1 { animation-delay: 0.05s; }
+    .delay-2 { animation-delay: 0.12s; }
+    .delay-3 { animation-delay: 0.19s; }
+    .delay-4 { animation-delay: 0.26s; }
+
+    /* ── Threat Pulse & Badge Animations ── */
+    @keyframes threatPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(255, 51, 102, 0.6), inset 0 0 10px rgba(255, 51, 102, 0.2);
+        border-color: rgba(255, 51, 102, 0.7);
+      }
+      50% {
+        box-shadow: 0 0 18px 4px rgba(255, 51, 102, 0.4), inset 0 0 16px rgba(255, 51, 102, 0.35);
+        border-color: rgba(255, 51, 102, 1);
+      }
+    }
+    .threat-pulse {
+      animation: threatPulse 2s infinite ease-in-out;
+    }
+
+    @keyframes liveDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.6; }
+    }
+    .live-dot {
+      animation: liveDot 1.6s infinite ease-in-out;
+    }
+
+    /* ── Metric Card Styling ── */
+    .metric-card {
+      background: linear-gradient(145deg, #121a2c 0%, #0d1424 100%);
+      border: 1px solid #1f2b42;
       border-radius: 12px;
-      transition: border-color 0.2s, background 0.2s;
+      padding: 20px;
+      position: relative;
+      overflow: visible;
+      cursor: pointer;
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .metric-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 2px;
+      border-top-left-radius: 12px;
+      border-top-right-radius: 12px;
+      background: linear-gradient(90deg, transparent, var(--card-accent, #38bdf8), transparent);
+      opacity: 0.5;
+      transition: opacity 0.2s;
+    }
+    .metric-card:hover {
+      transform: translateY(-4px) scale(1.015);
+      border-color: var(--card-accent, #38bdf8);
+      box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.6), 0 0 20px -5px var(--card-glow, rgba(56, 189, 248, 0.3));
+    }
+    .metric-card:hover::before { opacity: 1; }
+    .metric-card.active-filter {
+      border-color: var(--card-accent, #38bdf8);
+      box-shadow: 0 0 18px var(--card-glow, rgba(56, 189, 248, 0.4));
+      background: linear-gradient(145deg, #17243c 0%, #111a2f 100%);
+    }
+
+    /* ── Severity Badges ── */
+    .sev-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: transform 0.15s;
+    }
+    .sev-CLEAN    { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .sev-LOW      { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .sev-MEDIUM   { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .sev-HIGH     { background: rgba(239, 68, 68, 0.2);   color: #f87171; border: 1px solid rgba(239, 68, 68, 0.5); }
+    .sev-CRITICAL { background: rgba(255, 51, 102, 0.25); color: #ff4d79; border: 1px solid rgba(255, 51, 102, 0.7); box-shadow: 0 0 10px rgba(255, 51, 102, 0.3); }
+
+    /* ── Table Row Transitions ── */
+    .tbl-row {
+      transition: all 0.15s ease-out;
+      border-bottom: 1px solid #1a2438;
+      cursor: pointer;
+    }
+    .tbl-row:hover {
+      background: rgba(56, 189, 248, 0.07);
+      transform: translateX(4px);
+    }
+    .tbl-row.selected-row {
+      background: rgba(99, 102, 241, 0.15);
+      border-left: 3px solid #6366f1;
+    }
+
+    /* ── Term Tooltip Glow ── */
+    .kpi-term-tooltip {
+      position: relative;
+      cursor: help;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.3);
+      display: inline-flex;
+      align-items: center;
+    }
+    .kpi-term-tooltip:hover .kpi-tooltip-text,
+    .kpi-term-tooltip:focus-within .kpi-tooltip-text {
+      visibility: visible;
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .kpi-tooltip-text {
+      visibility: hidden;
+      opacity: 0;
+      position: absolute;
+      top: calc(100% + 10px);
+      left: 0;
+      transform: translateY(-6px);
+      background: #090e1a;
+      color: #e2e8f0;
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-size: 0.72rem;
+      line-height: 1.35;
+      white-space: normal;
+      width: max-content;
+      max-width: 250px;
+      z-index: 150;
+      border: 1px solid var(--card-accent, #38bdf8);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.85), 0 0 16px var(--card-glow, rgba(56, 189, 248, 0.3));
+      transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+    .kpi-tooltip-text::before {
+      content: '';
+      position: absolute;
+      bottom: 100%;
+      left: 14px;
+      border-width: 6px;
+      border-style: solid;
+      border-color: transparent transparent var(--card-accent, #38bdf8) transparent;
+    }
+
+    /* ── IOC Modal Filter Chips ── */
+    .ioc-filter-btn {
+      background: #111a2c;
+      color: #94a3b8;
+      border: 1px solid #1e2c45;
+    }
+    .ioc-filter-btn:hover {
+      color: #ffffff;
+      border-color: #3b527d;
+    }
+    .ioc-filter-btn.active {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.6);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
+    }
+
+    /* ── Toast Notification ── */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 999;
+      background: #111a2f;
+      border: 1px solid #2c3f66;
+      border-radius: 10px;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.6);
+      transform: translateY(120%);
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* ── Drop Zone ── */
+    #drop-zone {
+      border: 1.5px dashed #23304a;
+      border-radius: 16px;
+      background: rgba(17, 24, 39, 0.5);
+      backdrop-filter: blur(8px);
+      transition: all 0.25s ease;
     }
     #drop-zone.drop-active,
     #drop-zone:focus-within {
-      border-color: #58a6ff;
-      background: rgba(88, 166, 255, 0.04);
-    }
-
-    /* ── Severity badges ── */
-    .sev-CLEAN    { background: rgba(35,134,54,.2);  color: #3fb950; border: 1px solid rgba(35,134,54,.4);  }
-    .sev-LOW      { background: rgba(88,166,255,.15); color: #79c0ff; border: 1px solid rgba(88,166,255,.3); }
-    .sev-MEDIUM   { background: rgba(187,128,9,.2);  color: #e3b341; border: 1px solid rgba(187,128,9,.4);  }
-    .sev-HIGH     { background: rgba(218,54,51,.2);  color: #f85149; border: 1px solid rgba(218,54,51,.4);  }
-    .sev-CRITICAL { background: rgba(218,54,51,.35); color: #ff7b72; border: 1px solid rgba(218,54,51,.7);  }
-
-    /* ── Table rows ── */
-    .tbl-row { transition: background 0.1s; }
-    .tbl-row:hover { background: rgba(88,166,255,0.06); cursor: pointer; }
-
-    /* ── Spinner ── */
-    .spinner {
-      width: 28px; height: 28px;
-      border: 2.5px solid #21262d;
-      border-top-color: #58a6ff;
-      border-radius: 50%;
-      animation: spin 0.75s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* ── Modal ── */
-    #modal-box { animation: modalIn 0.18s cubic-bezier(0.16,1,0.3,1); }
-    @keyframes modalIn {
-      from { opacity: 0; transform: scale(0.96) translateY(8px); }
-      to   { opacity: 1; transform: scale(1)    translateY(0);   }
-    }
-
-    /* ── Metric cards ── */
-    .metric-card {
-      background: #161b22;
-      border: 1px solid #21262d;
-      border-radius: 10px;
-      padding: 20px;
-    }
-
-    /* ── Section cards ── */
-    .section-card {
-      background: #161b22;
-      border: 1px solid #21262d;
-      border-radius: 10px;
-      overflow: hidden;
-    }
-    .section-header {
-      padding: 14px 20px;
-      border-bottom: 1px solid #21262d;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .section-title {
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #8b949e;
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.05);
+      box-shadow: 0 0 25px rgba(56, 189, 248, 0.15);
     }
   </style>
 </head>
 
-<body>
+<body class="selection:bg-cyan-500/30 selection:text-cyan-200">
 
 <!-- ══════════════════════════════ NAVBAR ══════════════════════════════ -->
-<header style="border-bottom:1px solid #21262d; background:#161b22; position:sticky; top:0; z-index:50;">
-  <div style="max-width:1200px; margin:0 auto; padding:0 24px; height:56px; display:flex; align-items:center; justify-content:space-between;">
+<header class="sticky top-0 z-50 border-b border-[#1b263b] bg-[#0c1220]/95 backdrop-blur-md">
+  <div class="max-w-[1360px] mx-auto px-6 h-16 flex items-center justify-between">
 
-    <!-- Logo -->
-    <div style="display:flex; align-items:center; gap:10px;">
-      <div style="width:30px; height:30px; border-radius:6px; background:rgba(88,166,255,0.15); border:1px solid rgba(88,166,255,0.3); display:flex; align-items:center; justify-content:center;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Logo & Brand -->
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-tr from-cyan-500/20 to-indigo-500/20 border border-cyan-500/40 flex items-center justify-center shadow-lg shadow-cyan-500/10">
+        <svg class="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
         </svg>
       </div>
-      <span style="font-weight:700; font-size:0.95rem; color:#e6edf3; letter-spacing:-0.01em;">
-        PacketParser<span style="color:#58a6ff;">-AI</span>
-      </span>
-      <span style="font-size:0.7rem; color:#484f58; display:none;" class="sm-show">Forensic PCAP Intelligence</span>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-base tracking-tight text-white">
+            PacketParser<span class="text-cyan-400">-AI</span>
+          </span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-cyan-950 text-cyan-300 border border-cyan-800/80">SOC 2.0</span>
+          <span class="px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wider uppercase bg-indigo-950 text-indigo-300 border border-indigo-800">ML Engine</span>
+        </div>
+        <p class="text-[11px] text-slate-400 font-medium hidden sm:block">Heuristic Forensic Intelligence &amp; Explainable Random Forest</p>
+      </div>
     </div>
 
-    <!-- Right side -->
-    <div style="display:flex; align-items:center; gap:10px;">
-      <div id="status-pill" style="display:flex; align-items:center; gap:6px; padding:4px 10px; border-radius:99px; background:#0d1117; border:1px solid #21262d; font-size:0.72rem; color:#8b949e; white-space:nowrap; max-width:220px; overflow:hidden; text-overflow:ellipsis;">
-        {% if has_data %}
-          <span style="width:6px; height:6px; border-radius:50%; background:#3fb950; flex-shrink:0;"></span>
-          <span>{{ filename }}</span>
-        {% else %}
-          <span style="width:6px; height:6px; border-radius:50%; background:#484f58; flex-shrink:0;"></span>
-          <span>No capture loaded</span>
-        {% endif %}
-      </div>
-      <div style="position:relative;">
+    <!-- Center / Status Pill -->
+    <div id="status-pill" class="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#111726] border border-[#212d45] text-xs text-slate-300 max-w-[280px] truncate shadow-inner">
+      {% if has_data %}
+        <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot flex-shrink-0"></span>
+        <span class="truncate font-mono text-[11px] text-slate-200">{{ filename }}</span>
+      {% else %}
+        <span class="w-2 h-2 rounded-full bg-slate-500 flex-shrink-0"></span>
+        <span class="text-[11px] text-slate-400">No PCAP session loaded</span>
+      {% endif %}
+    </div>
+
+    <!-- Right Controls: Audio, AI Benchmark, User Profile, Export -->
+    <div class="flex items-center gap-2.5">
+
+      <!-- Sound FX Toggle -->
+      <button id="sound-btn" onclick="toggleSound()" title="Toggle Web Audio SFX"
+        class="p-2 rounded-lg bg-[#141d2e] border border-[#22314d] text-slate-400 hover:text-cyan-300 hover:border-cyan-500/40 transition">
+        <span id="sound-icon" class="text-sm">🔊</span>
+      </button>
+
+      <!-- AI Evaluation Benchmark Modal Trigger -->
+      <button onclick="openBenchmarkModal()" title="Run Academic Evaluation Benchmark"
+        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500/20 to-purple-500/20 border border-indigo-500/40 text-xs font-semibold text-indigo-300 hover:text-white hover:border-indigo-400 transition shadow">
+        <span>🤖</span>
+        <span class="hidden md:inline">AI Benchmark</span>
+      </button>
+
+      <!-- New Capture Button (when dashboard is active) -->
+      <button id="nav-upload-btn" onclick="openUploadZone()" style="display:none;"
+        class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141d2e] border border-[#23314e] text-xs text-slate-300 hover:text-white hover:border-cyan-500/40 transition">
+        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Upload New</span>
+      </button>
+
+      <!-- Export Menu -->
+      <div class="relative">
         <button id="export-btn" onclick="toggleExportMenu()"
-          style="padding:6px 14px; border-radius:6px; background:#21262d; border:1px solid #30363d; color:#c9d1d9; font-size:0.78rem; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:6px; transition:background 0.15s;"
-          onmouseover="this.style.background='#30363d'" onmouseout="this.style.background='#21262d'">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#141d2e] border border-[#23314e] text-xs font-semibold text-slate-200 hover:bg-[#1a263d] hover:border-slate-500 transition">
+          <svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Export
         </button>
-        <div id="export-menu" style="display:none; position:absolute; right:0; top:calc(100% + 6px); background:#161b22; border:1px solid #30363d; border-radius:8px; overflow:hidden; min-width:190px; box-shadow:0 8px 24px rgba(0,0,0,0.5); z-index:100;">
-          <button onclick="exportReport('pdf')" style="width:100%; padding:10px 14px; text-align:left; background:transparent; border:none; color:#c9d1d9; font-size:0.8rem; cursor:pointer; display:flex; align-items:center; gap:8px;"
-            onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-            <span style="color:#f85149;">PDF</span> Download PDF Report
+        <div id="export-menu" class="hidden absolute right-0 top-[calc(100%+6px)] bg-[#101726] border border-[#253556] rounded-xl overflow-hidden min-w-[200px] shadow-2xl z-50">
+          <button onclick="exportReport('pdf')" class="w-full px-4 py-2.5 text-left text-xs text-slate-200 hover:bg-[#192338] flex items-center gap-2.5 transition">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+            <div>
+              <p class="font-semibold text-slate-100">PDF Forensic Report</p>
+              <p class="text-[10px] text-slate-400">Executive &amp; Technical dossier</p>
+            </div>
           </button>
-          <button onclick="exportReport('json')" style="width:100%; padding:10px 14px; text-align:left; background:transparent; border:none; color:#c9d1d9; font-size:0.8rem; cursor:pointer; display:flex; align-items:center; gap:8px; border-top:1px solid #21262d;"
-            onmouseover="this.style.background='#21262d'" onmouseout="this.style.background='transparent'">
-            <span style="color:#e3b341;">JSON</span> Download JSON Report
+          <button onclick="exportReport('json')" class="w-full px-4 py-2.5 text-left text-xs text-slate-200 hover:bg-[#192338] flex items-center gap-2.5 border-t border-[#1d2943] transition">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <div>
+              <p class="font-semibold text-slate-100">JSON Forensic Schema</p>
+              <p class="text-[10px] text-slate-400">Normalized payloads &amp; IOCs</p>
+            </div>
           </button>
         </div>
       </div>
+
+      <!-- User Profile Badge & Dropdown -->
+      <div class="relative">
+        <button id="user-badge-btn" onclick="toggleUserMenu()"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#141d2e] border border-[#23314e] hover:border-cyan-500/50 hover:bg-[#19243a] transition">
+          <div class="w-6 h-6 rounded-md bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center text-xs text-white shadow font-bold" id="nav-avatar-icon">
+            🛡️
+          </div>
+          <div class="text-left hidden md:block">
+            <p id="nav-user-name" class="text-xs font-semibold text-slate-200 leading-tight">Alex Mercer</p>
+            <p id="nav-user-role" class="text-[10px] text-cyan-400 font-medium leading-none">Lead SOC Analyst</p>
+          </div>
+          <svg class="w-3 h-3 text-slate-400 ml-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+
+        <!-- User Dropdown Menu -->
+        <div id="user-menu" class="hidden absolute right-0 top-[calc(100%+6px)] bg-[#0f1624] border border-[#253556] rounded-xl p-3 min-w-[260px] shadow-2xl z-50">
+          <div class="pb-3 border-b border-[#1f2b45] flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center text-lg text-white font-bold" id="dropdown-avatar">
+              🛡️
+            </div>
+            <div>
+              <p id="dropdown-user-name" class="text-xs font-bold text-white">Alex Mercer</p>
+              <p id="dropdown-user-role" class="text-[11px] text-cyan-400">Lead SOC Analyst</p>
+              <span id="dropdown-clearance" class="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-emerald-950 text-emerald-300 border border-emerald-800">
+                Tier 3 - Full Decryption
+              </span>
+            </div>
+          </div>
+
+          <div class="py-2.5 border-b border-[#1f2b45]">
+            <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Switch Analyst Role</p>
+            <div class="grid grid-cols-1 gap-1">
+              <button onclick="quickSwitchUser('admin')" class="px-2.5 py-1.5 rounded text-left text-xs text-slate-300 hover:bg-[#19243a] flex items-center justify-between transition">
+                <span>🛡️ Lead SOC Analyst</span>
+                <span class="text-[10px] text-cyan-400 font-mono">admin</span>
+              </button>
+              <button onclick="quickSwitchUser('analyst')" class="px-2.5 py-1.5 rounded text-left text-xs text-slate-300 hover:bg-[#19243a] flex items-center justify-between transition">
+                <span>🔍 Forensics Specialist</span>
+                <span class="text-[10px] text-slate-400 font-mono">analyst</span>
+              </button>
+              <button onclick="quickSwitchUser('operator')" class="px-2.5 py-1.5 rounded text-left text-xs text-slate-300 hover:bg-[#19243a] flex items-center justify-between transition">
+                <span>⚡ Incident Responder</span>
+                <span class="text-[10px] text-slate-400 font-mono">operator</span>
+              </button>
+              <button onclick="quickSwitchUser('guest')" class="px-2.5 py-1.5 rounded text-left text-xs text-slate-300 hover:bg-[#19243a] flex items-center justify-between transition">
+                <span>📋 Compliance Auditor</span>
+                <span class="text-[10px] text-slate-400 font-mono">guest</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="pt-2 flex items-center justify-between">
+            <button onclick="openLoginModal()" class="text-[11px] text-cyan-400 hover:underline">Custom Sign In</button>
+            <button onclick="logoutAnalyst()" class="px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-400 hover:bg-rose-500/20 transition">Sign Out</button>
+          </div>
+        </div>
+      </div>
+
     </div>
 
   </div>
 </header>
 
 <!-- ══════════════════════════════ MAIN ══════════════════════════════ -->
-<main style="max-width:1200px; margin:0 auto; padding:32px 24px;">
+<main class="max-w-[1360px] mx-auto px-6 py-8">
 
-  <!-- ── Upload Section ── -->
-  <section id="upload-section">
+  <!-- ── Upload & Demo Section ── -->
+  <section id="upload-section" class="mb-8">
     <div id="drop-zone" tabindex="0"
-      style="padding:56px 32px; text-align:center; cursor:pointer;"
+      class="p-12 text-center cursor-pointer shadow-xl relative overflow-hidden group"
       ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)"
       onclick="document.getElementById('file-input').click()">
 
-      <input type="file" id="file-input" accept=".pcap,.pcapng,.cap" style="display:none;" onchange="onFileSelect(event)" />
+      <input type="file" id="file-input" accept=".pcap,.pcapng,.cap" class="hidden" onchange="onFileSelect(event)" />
 
-      <div style="display:flex; flex-direction:column; align-items:center; gap:16px;">
-        <div style="width:52px; height:52px; border-radius:10px; background:#161b22; border:1px solid #30363d; display:flex; align-items:center; justify-content:center;">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <div class="flex flex-col items-center gap-5 relative z-10">
+        <div class="w-16 h-16 rounded-2xl bg-[#131b2e] border border-[#23314d] flex items-center justify-center text-cyan-400 shadow-xl group-hover:scale-110 group-hover:border-cyan-400/50 group-hover:shadow-cyan-500/20 transition-all duration-300">
+          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
             <polyline points="17 8 12 3 7 8"/>
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
         </div>
+
         <div>
-          <p style="font-size:0.95rem; font-weight:600; color:#c9d1d9; margin:0 0 4px;">Drop a PCAP file here or click to browse</p>
-          <p style="font-size:0.8rem; color:#484f58; margin:0;">.pcap &nbsp;&bull;&nbsp; .pcapng &nbsp;&bull;&nbsp; .cap</p>
+          <h2 class="text-xl font-bold text-white tracking-tight mb-1">Drop a PCAP capture file here or click to browse</h2>
+          <p class="text-xs text-slate-400 font-mono">Supported Formats: .pcap &bull; .pcapng &bull; .cap</p>
         </div>
-        <button onclick="loadSample(event)"
-          style="margin-top:4px; padding:7px 18px; border-radius:6px; background:rgba(88,166,255,0.12); border:1px solid rgba(88,166,255,0.25); color:#58a6ff; font-size:0.78rem; font-weight:500; cursor:pointer; transition:background 0.15s;"
-          onmouseover="this.style.background='rgba(88,166,255,0.2)'" onmouseout="this.style.background='rgba(88,166,255,0.12)'">
-          Load Attack Traffic Demo
-        </button>
+
+        <div class="flex items-center gap-3 pt-2">
+          <button onclick="loadSample(event)"
+            class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500/20 to-indigo-500/20 border border-cyan-500/40 text-cyan-300 text-xs font-bold hover:from-cyan-500/30 hover:to-indigo-500/30 hover:border-cyan-400 hover:shadow-lg hover:shadow-cyan-500/20 transition transform active:scale-95 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 live-dot"></span>
+            Load Attack Traffic Demo (sample.pcap)
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Full Dashboard Skeleton Loading State ── -->
+  <section id="skeleton-loading" class="hidden mb-8">
+    <div class="p-6 rounded-2xl bg-[#0f1627] border border-[#1e2a44] shadow-2xl mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-5 h-5 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin"></div>
+          <div>
+            <p id="skeleton-stage-title" class="text-sm font-bold text-white tracking-wide">Executing PCAP Forensic Pipeline...</p>
+            <p id="skeleton-stage-desc" class="text-xs text-cyan-400 font-mono">Parsing binary frame headers with dpkt</p>
+          </div>
+        </div>
+        <span class="text-xs font-mono font-bold text-slate-400" id="skeleton-percent">25%</span>
+      </div>
+      <div class="w-full bg-[#162138] rounded-full h-1.5 overflow-hidden">
+        <div id="skeleton-progress-bar" class="bg-gradient-to-r from-cyan-400 to-indigo-500 h-1.5 transition-all duration-300" style="width: 25%;"></div>
       </div>
     </div>
 
-    <!-- Loading state -->
-    <div id="upload-loading" style="display:none; flex-direction:column; align-items:center; gap:12px; padding:40px;">
-      <div class="spinner"></div>
-      <p id="loading-text" style="font-size:0.82rem; color:#8b949e; margin:0;">Parsing capture file…</p>
+    <!-- Skeleton Metric Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="p-5 rounded-xl bg-[#121a2c] border border-[#1e2b42] space-y-3">
+        <div class="skeleton-box h-4 w-24"></div>
+        <div class="skeleton-box h-10 w-20"></div>
+        <div class="skeleton-box h-3 w-32"></div>
+      </div>
+      <div class="p-5 rounded-xl bg-[#121a2c] border border-[#1e2b42] space-y-3">
+        <div class="skeleton-box h-4 w-28"></div>
+        <div class="skeleton-box h-10 w-20"></div>
+        <div class="skeleton-box h-3 w-32"></div>
+      </div>
+      <div class="p-5 rounded-xl bg-[#121a2c] border border-[#1e2b42] space-y-3">
+        <div class="skeleton-box h-4 w-24"></div>
+        <div class="skeleton-box h-10 w-20"></div>
+        <div class="skeleton-box h-3 w-32"></div>
+      </div>
+      <div class="p-5 rounded-xl bg-[#121a2c] border border-[#1e2b42] space-y-3">
+        <div class="skeleton-box h-4 w-28"></div>
+        <div class="skeleton-box h-10 w-20"></div>
+        <div class="skeleton-box h-3 w-32"></div>
+      </div>
     </div>
   </section>
 
   <!-- ── Error banner ── -->
-  <div id="error-banner" style="display:none; background:rgba(218,54,51,0.1); border:1px solid rgba(218,54,51,0.4); border-radius:8px; padding:14px 18px; margin-top:16px; display:none; align-items:flex-start; gap:10px;">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="#f85149" style="flex-shrink:0; margin-top:1px;"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zm0-14v4m0 4h.01"/></svg>
-    <span id="error-text" style="font-size:0.82rem; color:#f85149;"></span>
+  <div id="error-banner" class="hidden mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs flex items-start gap-3">
+    <svg class="w-5 h-5 text-rose-400 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zm0-14v4m0 4h.01"/></svg>
+    <div class="flex-1">
+      <p class="font-bold text-rose-200">Analysis Error</p>
+      <span id="error-text"></span>
+    </div>
   </div>
 
   <!-- ══════════════════ DASHBOARD ══════════════════ -->
-  <div id="dashboard" style="display:none; margin-top:0;">
+  <div id="dashboard" class="hidden">
 
-    <!-- ── Metric Cards ── -->
-    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:24px;">
-      <div class="metric-card">
-        <p style="font-size:0.7rem; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; color:#484f58; margin:0 0 10px;">Total Packets</p>
-        <p id="m-total" style="font-size:2rem; font-weight:700; color:#e6edf3; margin:0; line-height:1;">0</p>
+    <!-- ── Threat Posture Alert Banner ── -->
+    <div id="posture-banner" class="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-rose-950/40 via-[#161226]/60 to-[#0e1628]/60 border border-rose-500/50 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-xl bg-rose-500/20 border border-rose-500/60 flex items-center justify-center text-xl text-rose-400 threat-pulse flex-shrink-0">
+          ⚠️
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-mono font-bold tracking-widest text-rose-400 uppercase">THREAT POSTURE:</span>
+            <span id="posture-verdict" class="text-sm font-extrabold text-white tracking-wide">CRITICAL THREATS DETECTED</span>
+          </div>
+          <p id="posture-details" class="text-xs text-slate-300 mt-0.5">High-severity exploits and exfiltration detected by Heuristic rules &amp; Random Forest AI.</p>
+        </div>
       </div>
-      <div class="metric-card">
-        <p style="font-size:0.7rem; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; color:#484f58; margin:0 0 10px;">With Payload</p>
-        <p id="m-payload" style="font-size:2rem; font-weight:700; color:#58a6ff; margin:0; line-height:1;">0</p>
-      </div>
-      <div class="metric-card">
-        <p style="font-size:0.7rem; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; color:#484f58; margin:0 0 10px;">IOCs Found</p>
-        <p id="m-iocs" style="font-size:2rem; font-weight:700; color:#e3b341; margin:0; line-height:1;">0</p>
-      </div>
-      <div class="metric-card">
-        <p style="font-size:0.7rem; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; color:#484f58; margin:0 0 10px;">Critical / High</p>
-        <p id="m-critical" style="font-size:2rem; font-weight:700; color:#f85149; margin:0; line-height:1;">0</p>
+      <div class="flex items-center gap-2.5">
+        <div class="px-3.5 py-1.5 rounded-lg bg-[#0e1424] border border-rose-500/40 text-right">
+          <p class="text-[10px] text-slate-400 font-mono uppercase">Peak Risk Score</p>
+          <p id="posture-max-score" class="text-base font-extrabold text-rose-400 leading-tight">95 / 100</p>
+        </div>
+        <button onclick="filterByCritical()" class="px-3.5 py-2 rounded-lg bg-rose-600/30 border border-rose-500/60 hover:bg-rose-600/50 text-rose-200 text-xs font-bold transition flex items-center gap-1.5">
+          <span>Drill Down Threats</span>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
       </div>
     </div>
 
-    <!-- ── Charts Row ── -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:24px;">
-      <div class="section-card">
-        <div class="section-header">
-          <span class="section-title">Protocol Distribution</span>
+    <!-- ── Metric Cards Row (With Pop Animations & Drill-Down) ── -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+
+      <!-- Total Packets -->
+      <div id="kpi-card-total" onclick="drillDownCard('all')"
+        class="metric-card animate-pop delay-1 group" style="--card-accent:#38bdf8; --card-glow:rgba(56,189,248,0.3);">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-bold tracking-wider uppercase text-slate-400 kpi-term-tooltip">
+            Total Packets
+            <span class="kpi-tooltip-text">Click to clear filters and view all capture frames</span>
+          </span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-800/60">ALL</span>
         </div>
-        <div style="padding:20px; height:240px; display:flex; align-items:center; justify-content:center;">
+        <p id="m-total" class="text-3xl font-extrabold text-white tracking-tight leading-none">0</p>
+        <p class="text-[11px] text-slate-400 mt-3 flex items-center justify-between">
+          <span>Raw frames parsed</span>
+          <span class="text-cyan-400 font-medium group-hover:underline text-[10px]">Filter View &rarr;</span>
+        </p>
+      </div>
+
+      <!-- With Payload -->
+      <div id="kpi-card-payload" onclick="drillDownCard('payload')"
+        class="metric-card animate-pop delay-2 group" style="--card-accent:#818cf8; --card-glow:rgba(129,140,248,0.3);">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-bold tracking-wider uppercase text-slate-400 kpi-term-tooltip">
+            With Payload
+            <span class="kpi-tooltip-text">Click to drill down into packets containing application bytes</span>
+          </span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono text-indigo-400 bg-indigo-950/60 border border-indigo-800/60">DECODABLE</span>
+        </div>
+        <p id="m-payload" class="text-3xl font-extrabold text-indigo-400 tracking-tight leading-none">0</p>
+        <p class="text-[11px] text-slate-400 mt-3 flex items-center justify-between">
+          <span>Application layer data</span>
+          <span class="text-indigo-400 font-medium group-hover:underline text-[10px]">Drill Down &rarr;</span>
+        </p>
+      </div>
+
+      <!-- IOCs Found -->
+      <div id="kpi-card-iocs" onclick="drillDownCard('iocs')"
+        class="metric-card animate-pop delay-3 group" style="--card-accent:#fbbf24; --card-glow:rgba(251,191,36,0.3);">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-bold tracking-wider uppercase text-slate-400 kpi-term-tooltip" tabindex="0">
+            IOCs Found
+            <span class="kpi-tooltip-text">Click to open the Harvested IOCs Dossier pop-up dialog</span>
+          </span>
+          <span onclick="event.stopPropagation(); openIocModal();" title="Click to open IOC Intelligence Pop-Up"
+            class="px-1.5 py-0.5 rounded text-[10px] font-mono text-amber-400 bg-amber-950/60 border border-amber-800/60 hover:bg-amber-500/20 hover:border-amber-400 transition cursor-pointer flex items-center gap-1">
+            <span>🛡️</span> THREAT INTEL
+          </span>
+        </div>
+        <p id="m-iocs" class="text-3xl font-extrabold text-amber-400 tracking-tight leading-none">0</p>
+        <p class="text-[11px] text-slate-400 mt-3 flex items-center justify-between">
+          <span>Harvested threat artifacts</span>
+          <span class="text-amber-400 font-medium group-hover:underline text-[10px] flex items-center gap-1">
+            <span>View IOC Pop-Up</span> &rarr;
+          </span>
+        </p>
+      </div>
+
+      <!-- Critical / High -->
+      <div id="kpi-card-critical" onclick="drillDownCard('critical')"
+        class="metric-card animate-pop delay-4 group threat-pulse" style="--card-accent:#ff3366; --card-glow:rgba(255,51,102,0.4);">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] font-bold tracking-wider uppercase text-rose-300 kpi-term-tooltip">
+            Critical / High
+            <span class="kpi-tooltip-text">Severe exploits, SQLi, command injection, exfiltration</span>
+          </span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono text-rose-300 bg-rose-950/80 border border-rose-700">ALERT</span>
+        </div>
+        <p id="m-critical" class="text-3xl font-extrabold text-rose-400 tracking-tight leading-none">0</p>
+        <p class="text-[11px] text-slate-400 mt-3 flex items-center justify-between">
+          <span>High-risk packets</span>
+          <span class="text-rose-400 font-medium group-hover:underline text-[10px]">Filter Threats &rarr;</span>
+        </p>
+      </div>
+
+    </div>
+
+    <!-- ── AI / Machine Learning Threat Intelligence Feature Card ── -->
+    <div class="p-5 rounded-2xl bg-gradient-to-r from-[#121a2e] via-[#151c33] to-[#1a1c38] border border-indigo-500/40 shadow-xl mb-6">
+      <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5">
+          <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/50 flex items-center justify-center text-xl text-indigo-400 flex-shrink-0">
+            🤖
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-white tracking-wide">Explainable Random Forest AI Engine</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950 text-emerald-300 border border-emerald-800">Trained &amp; Ready</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">16 Engineered Features</span>
+            </div>
+            <p class="text-xs text-slate-300 mt-1">Multi-class classification (SQLi, Shellcode, Credential Theft, C2 Beacons) with SHAP feature attribution.</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button onclick="openBenchmarkModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-bold transition shadow-lg shadow-indigo-500/25 flex items-center gap-1.5">
+            <span>Run 3-Way Comparative Benchmark</span>
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Interactive Charts Row (Both Clickable with Drill-Down) ── -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+
+      <!-- Chart 1: Protocol Distribution (Clickable Doughnut) -->
+      <div class="p-5 rounded-2xl bg-[#111726] border border-[#1f2b45] shadow-xl">
+        <div class="flex items-center justify-between pb-3 mb-2 border-b border-[#1c273e]">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Protocol Distribution</h3>
+            <p class="text-[11px] text-cyan-400 font-medium">💡 Click any protocol slice to drill down &amp; filter</p>
+          </div>
+          <span id="proto-active-pill" class="text-[10px] font-mono text-slate-400 bg-[#0c1220] px-2 py-0.5 rounded border border-[#1e2a44]">Interactive</span>
+        </div>
+        <div class="h-[250px] relative flex items-center justify-center">
           <canvas id="chart-proto"></canvas>
         </div>
       </div>
-      <div class="section-card">
-        <div class="section-header">
-          <span class="section-title">Risk Severity Breakdown</span>
+
+      <!-- Chart 2: Risk Severity Breakdown (Clickable Bars) -->
+      <div class="p-5 rounded-2xl bg-[#111726] border border-[#1f2b45] shadow-xl">
+        <div class="flex items-center justify-between pb-3 mb-2 border-b border-[#1c273e]">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Risk Severity Breakdown</h3>
+            <p class="text-[11px] text-rose-400 font-medium">💡 Click any severity bar to filter flagged packets</p>
+          </div>
+          <span id="sev-active-pill" class="text-[10px] font-mono text-slate-400 bg-[#0c1220] px-2 py-0.5 rounded border border-[#1e2a44]">Interactive</span>
         </div>
-        <div style="padding:20px; height:240px;">
+        <div class="h-[250px] relative">
           <canvas id="chart-severity"></canvas>
         </div>
       </div>
+
     </div>
 
-    <!-- ── Flagged Packets ── -->
-    <div class="section-card" style="margin-bottom:24px;">
-      <div class="section-header">
-        <span class="section-title">Flagged Suspicious Packets</span>
-        <span id="flagged-count" style="font-size:0.72rem; color:#484f58;"></span>
+    <!-- ── Interactive Threat Timeline / Packet Sequence Chart ── -->
+    <div class="p-5 rounded-2xl bg-[#111726] border border-[#1f2b45] shadow-xl mb-6">
+      <div class="flex items-center justify-between pb-3 mb-2 border-b border-[#1c273e]">
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Packet Sequence vs. Threat Risk Score Timeline</h3>
+          <p class="text-[11px] text-indigo-400 font-medium">💡 Click any point on the timeline to inspect that specific packet</p>
+        </div>
+        <div class="flex items-center gap-3 text-[11px]">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Critical/High</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Medium</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Clean</span>
+        </div>
       </div>
-      <div style="overflow-x:auto;">
-        <table style="width:100%; border-collapse:collapse;">
-          <thead>
-            <tr style="border-bottom:1px solid #21262d;">
-              <th style="padding:10px 20px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58; white-space:nowrap;">#</th>
-              <th style="padding:10px 16px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58;">Protocol</th>
-              <th style="padding:10px 16px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58;">Flow</th>
-              <th style="padding:10px 16px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58;">Score</th>
-              <th style="padding:10px 16px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58;">Severity</th>
-              <th style="padding:10px 16px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58;">Finding</th>
-            </tr>
-          </thead>
-          <tbody id="flagged-tbody"></tbody>
-        </table>
-        <p id="flagged-empty" style="display:none; text-align:center; padding:32px; font-size:0.82rem; color:#484f58;">No suspicious packets detected.</p>
+      <div class="h-[220px] relative">
+        <canvas id="chart-timeline"></canvas>
       </div>
     </div>
 
-    <!-- ── IOC Table ── -->
-    <div class="section-card">
-      <div class="section-header">
-        <span class="section-title">Harvested Indicators of Compromise</span>
-        <span id="ioc-count" style="font-size:0.72rem; color:#484f58;"></span>
+    <!-- ── Active Filter Bar & Search Toolbar ── -->
+    <div class="p-4 rounded-xl bg-[#111726] border border-[#212d46] shadow-lg mb-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      
+      <!-- Left: Active Filter Chips -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">Active Filter:</span>
+        <div id="active-filter-chips" class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-[#162138] border border-[#27395c] text-slate-300">None (Showing All Packets)</span>
+        </div>
+        <button id="clear-filters-btn" onclick="clearAllFilters()" style="display:none;"
+          class="px-2 py-1 rounded-md text-xs font-semibold text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 transition flex items-center gap-1">
+          <span>&times; Clear Filters</span>
+        </button>
       </div>
-      <div style="overflow-x:auto;">
-        <table style="width:100%; border-collapse:collapse;">
+
+      <!-- Right: Search Input & Tab Toggle -->
+      <div class="flex items-center gap-2.5">
+        <div class="relative">
+          <input type="text" id="packet-search" placeholder="Search IP, port, payload, CVE..."
+            oninput="onSearchInput(event)"
+            class="w-56 sm:w-64 px-3 py-1.5 pl-8 rounded-lg bg-[#0c1220] border border-[#23314e] text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition" />
+          <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </div>
+
+        <div class="flex rounded-lg bg-[#0c1220] p-0.5 border border-[#23314e] text-xs font-medium">
+          <button id="tab-suspicious" onclick="switchPacketTab('suspicious')"
+            class="px-3 py-1 rounded-md text-white bg-indigo-600 transition">Suspicious</button>
+          <button id="tab-all" onclick="switchPacketTab('all')"
+            class="px-3 py-1 rounded-md text-slate-400 hover:text-white transition">All Packets</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── Flagged Packets Table ── -->
+    <div class="rounded-2xl bg-[#111726] border border-[#1f2b45] shadow-xl overflow-hidden mb-6">
+      <div class="p-4 sm:p-5 border-b border-[#1c273e] flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 live-dot"></div>
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Packet Forensics Matrix</h3>
+            <p class="text-[11px] text-slate-400">Click any row to launch deep payload decoder, hex inspector, and SHAP AI explainability</p>
+          </div>
+        </div>
+        <span id="flagged-count" class="text-xs font-mono font-bold text-cyan-400">0 packets</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
           <thead>
-            <tr style="border-bottom:1px solid #21262d;">
-              <th style="padding:10px 20px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58; width:110px;">Type</th>
-              <th style="padding:10px 16px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58;">Value</th>
-              <th style="padding:10px 16px; text-align:left; font-size:0.68rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#484f58;">Context</th>
+            <tr class="border-b border-[#1c273e] bg-[#0c1220]/60 text-[11px] uppercase tracking-wider font-semibold text-slate-400 select-none">
+              <th onclick="sortTable('packet_number')" class="py-3 px-5 cursor-pointer hover:text-white">
+                <span class="flex items-center gap-1"># <span id="sort-packet_number"></span></span>
+              </th>
+              <th onclick="sortTable('protocol')" class="py-3 px-4 cursor-pointer hover:text-white">
+                <span class="flex items-center gap-1">Protocol <span id="sort-protocol"></span></span>
+              </th>
+              <th onclick="sortTable('flow')" class="py-3 px-4 cursor-pointer hover:text-white">
+                <span class="flex items-center gap-1">Source &rarr; Destination <span id="sort-flow"></span></span>
+              </th>
+              <th onclick="sortTable('risk_score')" class="py-3 px-4 cursor-pointer hover:text-white">
+                <span class="flex items-center gap-1">Threat Score <span id="sort-risk_score"></span></span>
+              </th>
+              <th onclick="sortTable('severity')" class="py-3 px-4 cursor-pointer hover:text-white">
+                <span class="flex items-center gap-1">Severity <span id="sort-severity"></span></span>
+              </th>
+              <th class="py-3 px-4">ML Prediction</th>
+              <th class="py-3 px-4">Forensic Finding &amp; CVE Reference</th>
             </tr>
           </thead>
-          <tbody id="ioc-tbody"></tbody>
+          <tbody id="flagged-tbody" class="divide-y divide-[#182337] text-xs"></tbody>
         </table>
-        <p id="ioc-empty" style="display:none; text-align:center; padding:32px; font-size:0.82rem; color:#484f58;">No IOCs harvested.</p>
+        <div id="flagged-empty" class="hidden text-center py-12 text-slate-400 text-xs font-mono">
+          No packets match the current filter criteria.
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Harvested IOCs Table (Clickable Rows) ── -->
+    <div id="ioc-section-card" class="rounded-2xl bg-[#111726] border border-[#1f2b45] shadow-xl overflow-hidden mb-6">
+      <div class="p-4 sm:p-5 border-b border-[#1c273e] flex items-center justify-between">
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Harvested Indicators of Compromise (IOCs)</h3>
+          <p class="text-[11px] text-amber-400 font-medium">💡 Click any IOC row to isolate packets, or open the pop-up modal</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span id="ioc-count" class="text-xs font-mono font-bold text-amber-400">0 indicators</span>
+          <button onclick="openIocModal()" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-[11px] font-semibold transition flex items-center gap-1.5 shadow-sm">
+            <span>🔍</span> Pop-Up View
+          </button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-[#1c273e] bg-[#0c1220]/60 text-[11px] uppercase tracking-wider font-semibold text-slate-400">
+              <th class="py-3 px-5 w-32">Type</th>
+              <th class="py-3 px-4">Indicator Value</th>
+              <th class="py-3 px-4 w-36">Packet References</th>
+              <th class="py-3 px-4">Threat Context</th>
+            </tr>
+          </thead>
+          <tbody id="ioc-tbody" class="divide-y divide-[#182337]"></tbody>
+        </table>
+        <div id="ioc-empty" class="hidden text-center py-12 text-slate-400 text-xs font-mono">
+          No IOCs detected in this capture.
+        </div>
       </div>
     </div>
 
   </div><!-- /dashboard -->
 </main>
 
-<!-- ══════════════════════════════ MODAL ══════════════════════════════ -->
-<div id="modal-overlay"
-  style="display:none; position:fixed; inset:0; background:rgba(1,4,9,0.8); backdrop-filter:blur(4px); z-index:200; padding:24px; overflow-y:auto;"
-  onclick="onOverlayClick(event)">
+<!-- ══════════════════════════════ PACKET INSPECTOR MODAL ══════════════════════════════ -->
+<div id="modal-overlay" class="hidden fixed inset-0 bg-[#050811]/80 backdrop-blur-md z-50 p-4 sm:p-6 overflow-y-auto" onclick="onOverlayClick(event)">
+  <div id="modal-box" class="bg-[#101726] border border-[#253658] rounded-2xl w-full max-w-4xl mx-auto shadow-2xl overflow-hidden my-6 transform transition-all" onclick="event.stopPropagation()">
 
-  <div id="modal-box"
-    style="background:#161b22; border:1px solid #30363d; border-radius:12px; width:100%; max-width:780px; margin:0 auto; box-shadow:0 24px 48px rgba(0,0,0,0.6);"
-    onclick="event.stopPropagation()">
-
-    <!-- Modal header -->
-    <div style="padding:18px 24px; border-bottom:1px solid #21262d; display:flex; align-items:center; justify-content:space-between;">
-      <h2 id="modal-title" style="font-size:0.9rem; font-weight:600; color:#e6edf3; margin:0;">Packet Inspector</h2>
-      <button onclick="closeModal()" style="background:transparent; border:none; color:#8b949e; cursor:pointer; font-size:1.2rem; line-height:1; padding:2px 6px; border-radius:4px;"
-        onmouseover="this.style.color='#e6edf3'" onmouseout="this.style.color='#8b949e'">&times;</button>
+    <!-- Header -->
+    <div class="px-6 py-4 border-b border-[#1f2d48] flex items-center justify-between bg-[#0c1220]/70">
+      <div class="flex items-center gap-3">
+        <div class="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300 text-xs font-bold font-mono">
+          #<span id="modal-pkt-num">1</span>
+        </div>
+        <div>
+          <h2 id="modal-title" class="text-sm font-bold text-white tracking-wide">Packet Forensic Inspector</h2>
+          <p id="modal-subtitle" class="text-[11px] font-mono text-slate-400">Deep inspection, multi-base decode &amp; Explainable AI</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="copyModalData()" class="px-2.5 py-1 rounded bg-[#162238] border border-[#283b5e] text-[11px] text-slate-300 hover:text-white hover:border-cyan-400 transition flex items-center gap-1.5">
+          <svg class="w-3 h-3 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          Copy Data
+        </button>
+        <button onclick="closeModal()" class="w-7 h-7 rounded-lg bg-[#162238] text-slate-400 hover:text-white hover:bg-rose-500/20 hover:text-rose-300 transition text-lg flex items-center justify-center leading-none">&times;</button>
+      </div>
     </div>
 
-    <!-- Loading -->
-    <div id="modal-loading" style="display:flex; flex-direction:column; align-items:center; gap:12px; padding:60px;">
-      <div class="spinner"></div>
-      <p style="font-size:0.8rem; color:#484f58; margin:0;">Fetching packet data…</p>
+    <!-- Modal Skeleton Loader -->
+    <div id="modal-loading" class="p-8 space-y-4">
+      <div class="grid grid-cols-3 gap-3">
+        <div class="skeleton-box h-16 w-full"></div>
+        <div class="skeleton-box h-16 w-full"></div>
+        <div class="skeleton-box h-16 w-full"></div>
+      </div>
+      <div class="skeleton-box h-24 w-full"></div>
+      <div class="skeleton-box h-36 w-full"></div>
     </div>
 
-    <!-- Content -->
-    <div id="modal-content" style="display:none; padding:24px;">
+    <!-- Modal Real Content -->
+    <div id="modal-content" class="hidden p-6 space-y-6">
 
-      <!-- Meta row -->
-      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:20px;">
-        <div style="background:#0d1117; border:1px solid #21262d; border-radius:8px; padding:12px;">
-          <p style="font-size:0.68rem; color:#484f58; margin:0 0 5px; text-transform:uppercase; letter-spacing:0.06em;">Flow</p>
-          <p id="mi-flow" class="mono" style="font-size:0.75rem; color:#79c0ff; margin:0; word-break:break-all;"></p>
+      <!-- Metadata Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="p-3.5 rounded-xl bg-[#0b101c] border border-[#1c2942]">
+          <p class="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-1">Network Flow</p>
+          <p id="mi-flow" class="mono text-xs text-cyan-300 font-semibold break-all"></p>
         </div>
-        <div style="background:#0d1117; border:1px solid #21262d; border-radius:8px; padding:12px;">
-          <p style="font-size:0.68rem; color:#484f58; margin:0 0 5px; text-transform:uppercase; letter-spacing:0.06em;">Protocol</p>
-          <p id="mi-proto" style="font-size:0.85rem; font-weight:600; color:#e6edf3; margin:0;"></p>
+        <div class="p-3.5 rounded-xl bg-[#0b101c] border border-[#1c2942]">
+          <p class="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-1">Protocol Stack</p>
+          <p id="mi-proto" class="text-xs font-semibold text-white"></p>
         </div>
-        <div style="background:#0d1117; border:1px solid #21262d; border-radius:8px; padding:12px;">
-          <p style="font-size:0.68rem; color:#484f58; margin:0 0 5px; text-transform:uppercase; letter-spacing:0.06em;">Wire / Payload</p>
-          <p id="mi-size" style="font-size:0.85rem; font-weight:600; color:#e6edf3; margin:0;"></p>
-        </div>
-      </div>
-
-      <!-- Risk panel -->
-      <div id="mi-risk-panel" style="border-radius:8px; padding:16px; margin-bottom:20px; border:1px solid #21262d;">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
-          <span style="font-size:0.78rem; font-weight:600; color:#c9d1d9;">Threat Assessment</span>
-          <span id="mi-sev-badge" style="font-size:0.68rem; font-weight:700; padding:3px 10px; border-radius:99px;"></span>
-        </div>
-        <p style="font-size:0.75rem; color:#8b949e; margin:0 0 8px;">
-          Score: <span id="mi-score" style="color:#e6edf3; font-weight:600;"></span> / 100
-          &nbsp;&nbsp;|&nbsp;&nbsp;
-          Entropy: <span id="mi-entropy" class="mono" style="color:#e6edf3;"></span> bits/byte
-          &nbsp;&nbsp;|&nbsp;&nbsp;
-          IOCs: <span id="mi-ioc-n" style="color:#e6edf3; font-weight:600;"></span>
-        </p>
-        <div id="mi-findings" style="font-size:0.75rem; color:#8b949e; line-height:1.7;"></div>
-      </div>
-
-      <!-- Hex dump -->
-      <div style="margin-bottom:20px;">
-        <p style="font-size:0.68rem; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:#484f58; margin:0 0 8px;">Hex Dump</p>
-        <div style="background:#0d1117; border:1px solid #21262d; border-radius:8px; padding:14px; overflow-x:auto;">
-          <pre id="mi-hexdump" class="mono" style="font-size:0.72rem; color:#8b949e; margin:0; white-space:pre; line-height:1.7;"></pre>
-          <p id="mi-no-payload" style="display:none; font-size:0.8rem; color:#484f58; text-align:center; padding:16px 0; margin:0;">No application payload in this packet.</p>
+        <div class="p-3.5 rounded-xl bg-[#0b101c] border border-[#1c2942]">
+          <p class="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-1">Frame / Payload Size</p>
+          <p id="mi-size" class="text-xs font-semibold text-white"></p>
         </div>
       </div>
 
-      <!-- Decoded artifacts -->
-      <div style="margin-bottom:20px;">
-        <p style="font-size:0.68rem; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:#484f58; margin:0 0 8px;">Decoded Encodings</p>
-        <table style="width:100%; border-collapse:collapse; font-size:0.75rem;">
-          <thead>
-            <tr style="border-bottom:1px solid #21262d;">
-              <th style="padding:7px 0; text-align:left; color:#484f58; font-weight:600; width:90px;">Encoding</th>
-              <th style="padding:7px 10px; text-align:left; color:#484f58; font-weight:600; width:180px;">Original</th>
-              <th style="padding:7px 0;  text-align:left; color:#484f58; font-weight:600;">Decoded</th>
-            </tr>
-          </thead>
-          <tbody id="mi-artifacts-tbody"></tbody>
-        </table>
-        <p id="mi-no-artifacts" style="display:none; font-size:0.78rem; color:#484f58; padding:12px 0; margin:0;">No encoded payloads detected.</p>
+      <!-- Threat Assessment Panel (Heuristic) -->
+      <div id="mi-risk-panel" class="p-4 rounded-xl border border-[#23314e] bg-[#0c1220]">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-200">Heuristic Threat Evaluation (CVSS Heuristics)</span>
+          <span id="mi-sev-badge" class="sev-badge"></span>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-slate-300 mb-3 pb-2 border-b border-[#1c2840]">
+          <span>Score: <b id="mi-score" class="text-white"></b>/100</span>
+          <span>Shannon Entropy: <b id="mi-entropy" class="mono text-white"></b> bits/byte</span>
+          <span>Associated IOCs: <b id="mi-ioc-n" class="text-white"></b></span>
+        </div>
+        <div id="mi-findings" class="space-y-1 text-xs text-slate-300"></div>
       </div>
 
-      <!-- IOCs list -->
-      <div id="mi-iocs-section" style="display:none;">
-        <p style="font-size:0.68rem; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:#484f58; margin:0 0 8px;">Extracted IOCs</p>
-        <div id="mi-iocs-list" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      <!-- Explainable AI / Random Forest & SHAP Attribution Panel -->
+      <div id="mi-ml-panel" class="p-4 rounded-xl border border-indigo-500/40 bg-gradient-to-r from-[#0d1424] to-[#121630]">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-indigo-300">🤖 Explainable AI Threat Classification</span>
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">Random Forest + SHAP</span>
+          </div>
+          <span id="mi-ml-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-950 text-indigo-300 border border-indigo-700"></span>
+        </div>
+
+        <p id="mi-ml-summary-line" class="text-xs text-slate-300 mb-3"></p>
+
+        <!-- SHAP Feature Contributions -->
+        <div class="mb-3">
+          <p class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-2">Top Explanatory Feature Attributions (SHAP):</p>
+          <div id="mi-shap-bars" class="space-y-2"></div>
+        </div>
+
+        <!-- Human readable rationales -->
+        <div class="pt-2 border-t border-[#1e2a44]">
+          <p class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">AI Forensic Rationale:</p>
+          <div id="mi-ml-rationales" class="space-y-1 text-xs text-slate-300"></div>
+        </div>
       </div>
 
-    </div><!-- /modal-content -->
+      <!-- TLS Record Layer & SNI (if present) -->
+      <div id="mi-tls-section" class="hidden p-4 rounded-xl border border-cyan-500/40 bg-[#0c1527]">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="text-xs font-bold text-cyan-300">🔒 TLS Record Layer Inspection</span>
+          <span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800">Decoded Handshake</span>
+        </div>
+        <div id="mi-tls-content" class="space-y-1.5 text-xs text-slate-300"></div>
+      </div>
+
+      <!-- Hex Dump Container -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Multi-Base Hex Dump</span>
+          <span class="text-[10px] font-mono text-cyan-400">16-Byte Offset Matrix</span>
+        </div>
+        <div class="rounded-xl bg-[#080c14] border border-[#1b263b] p-4 overflow-x-auto">
+          <pre id="mi-hexdump" class="mono text-xs text-slate-300 leading-relaxed"></pre>
+          <p id="mi-no-payload" class="hidden text-center py-6 text-xs text-slate-500 font-mono">No application payload data in this packet.</p>
+        </div>
+      </div>
+
+      <!-- Decoded Encodings -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Decoded Payload Encodings (Base64, Hex, URL)</span>
+          <span class="text-[10px] text-amber-400 font-mono">Recursive De-obfuscation</span>
+        </div>
+        <div class="rounded-xl bg-[#0a0f1c] border border-[#1c2840] overflow-hidden">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="bg-[#0e1526] text-slate-400 font-semibold border-b border-[#1c2840]">
+                <th class="py-2.5 px-4 w-28">Scheme</th>
+                <th class="py-2.5 px-4">Raw Encoded Stream</th>
+                <th class="py-2.5 px-4">Normalized Decoded Output</th>
+              </tr>
+            </thead>
+            <tbody id="mi-artifacts-tbody" class="divide-y divide-[#182338]"></tbody>
+          </table>
+          <p id="mi-no-artifacts" class="hidden text-center py-4 text-xs text-slate-500">No obfuscated/encoded strings detected.</p>
+        </div>
+      </div>
+
+      <!-- Extracted IOCs Chips -->
+      <div id="mi-iocs-section" class="hidden">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">Packet Extracted IOCs</span>
+        <div id="mi-iocs-list" class="flex flex-wrap gap-2"></div>
+      </div>
+
+    </div>
+
   </div>
 </div>
 
-<!-- ══════════════════════════════ SCRIPT ══════════════════════════════ -->
+<!-- ══════════════════════════════ HARVESTED IOCs INTELLIGENCE MODAL (POP-UP) ══════════════════════════════ -->
+<div id="ioc-modal" class="hidden fixed inset-0 bg-[#050811]/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-4" onclick="onIocModalOverlayClick(event)">
+  <div class="bg-[#101726] border border-[#2a3c64] rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden p-5 sm:p-6 relative max-h-[90vh] flex flex-col" onclick="event.stopPropagation()">
+    <button onclick="closeIocModal()" class="absolute top-4 right-4 w-7 h-7 rounded-lg bg-[#162238] text-slate-400 hover:text-white hover:bg-rose-500/20 hover:text-rose-300 transition text-lg flex items-center justify-center leading-none">&times;</button>
+
+    <!-- Modal Header -->
+    <div class="flex items-center gap-3 mb-4 flex-shrink-0">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center text-xl shadow-lg shadow-amber-500/20">
+        🛡️
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-bold text-white tracking-wide">Harvested Indicators of Compromise (IOCs)</h2>
+          <span id="ioc-modal-count-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">0 Detected</span>
+        </div>
+        <p class="text-xs text-slate-400">Forensic threat intelligence extracted across payloads, headers, and decoded streams</p>
+      </div>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="flex flex-col sm:flex-row gap-2.5 mb-3 flex-shrink-0">
+      <div class="relative flex-1">
+        <input id="ioc-modal-search" type="text" placeholder="Search indicators (IP, domain, hash, CVE)..."
+          oninput="filterIocModalList()"
+          class="w-full bg-[#0b1220] border border-[#233554] rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-400">
+      </div>
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0" id="ioc-modal-filter-chips">
+        <button onclick="setIocModalTypeFilter('ALL')" class="ioc-filter-btn active px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition" data-filter="ALL">ALL</button>
+        <button onclick="setIocModalTypeFilter('IP')" class="ioc-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition" data-filter="IP">IPs</button>
+        <button onclick="setIocModalTypeFilter('DOMAIN')" class="ioc-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition" data-filter="DOMAIN">Domains</button>
+        <button onclick="setIocModalTypeFilter('URL')" class="ioc-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition" data-filter="URL">URLs</button>
+        <button onclick="setIocModalTypeFilter('CVE')" class="ioc-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition" data-filter="CVE">CVEs</button>
+        <button onclick="setIocModalTypeFilter('CRED')" class="ioc-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition" data-filter="CRED">Credentials</button>
+        <button onclick="setIocModalTypeFilter('HASH')" class="ioc-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition" data-filter="HASH">Hashes</button>
+      </div>
+    </div>
+
+    <!-- Scrollable IOCs List Container -->
+    <div id="ioc-modal-list" class="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[220px]">
+      <!-- Populated dynamically via JS -->
+    </div>
+
+    <!-- Empty State -->
+    <div id="ioc-modal-empty" class="hidden text-center py-12 text-slate-400 text-xs font-mono">
+      No matching Indicators of Compromise found.
+    </div>
+
+    <!-- Modal Footer Actions -->
+    <div class="mt-4 pt-3 border-t border-[#1e2c48] flex items-center justify-between text-xs text-slate-400 flex-shrink-0">
+      <span class="text-[11px]">Click any packet pill (e.g. <span class="font-mono text-cyan-400 font-bold">#1</span>) to deep-inspect frame.</span>
+      <div class="flex items-center gap-2">
+        <button onclick="copyAllIocs()" class="px-3 py-1.5 rounded-xl bg-[#172338] hover:bg-[#1d2d48] border border-[#2b3e64] text-slate-200 text-xs font-semibold transition flex items-center gap-1.5">
+          📋 Copy All
+        </button>
+        <button onclick="closeIocModal()" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ ACADEMIC BENCHMARK MODAL ══════════════════════════════ -->
+<div id="benchmark-modal" class="hidden fixed inset-0 bg-[#050811]/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+  <div class="bg-[#101726] border border-[#26375a] rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden p-6 relative max-h-[90vh] overflow-y-auto">
+    <button onclick="closeBenchmarkModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-xl shadow-lg">
+        🤖
+      </div>
+      <div>
+        <h2 class="text-base font-bold text-white tracking-wide">Comparative Forensic Detection Benchmark</h2>
+        <p class="text-xs text-slate-400">Heuristic Rule Baseline vs Random Forest Classifier vs Hybrid Fusion</p>
+      </div>
+    </div>
+
+    <div id="benchmark-loading" class="py-12 text-center">
+      <div class="w-8 h-8 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin mx-auto mb-3"></div>
+      <p class="text-xs font-mono text-indigo-300">Running evaluation benchmark on 300 test packets...</p>
+    </div>
+
+    <div id="benchmark-content" class="hidden space-y-5">
+      <!-- Benchmark Table -->
+      <div class="rounded-xl border border-[#1f2b45] overflow-hidden">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="bg-[#0c1220] text-slate-400 font-semibold border-b border-[#1f2b45]">
+              <th class="py-3 px-4">Methodology</th>
+              <th class="py-3 px-3 text-right">Accuracy</th>
+              <th class="py-3 px-3 text-right">Precision</th>
+              <th class="py-3 px-3 text-right">Recall</th>
+              <th class="py-3 px-3 text-right">F1-Score</th>
+              <th class="py-3 px-3 text-right">Latency</th>
+            </tr>
+          </thead>
+          <tbody id="benchmark-tbody" class="divide-y divide-[#182337]"></tbody>
+        </table>
+      </div>
+
+      <!-- Feature Importances Ranking -->
+      <div class="p-4 rounded-xl bg-[#0c1220] border border-[#1f2b45]">
+        <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">Top Feature Importances (Gini Impurity Gain)</h4>
+        <div id="benchmark-features" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ LOGIN / AUTH MODAL ══════════════════════════════ -->
+<div id="login-modal" class="hidden fixed inset-0 bg-[#050811]/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+  <div class="bg-[#101726] border border-[#26375a] rounded-2xl w-full max-w-md shadow-2xl overflow-hidden p-6 relative">
+    <button onclick="closeLoginModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+
+    <div class="text-center mb-6">
+      <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 mx-auto mb-3 flex items-center justify-center text-2xl shadow-lg">
+        🛡️
+      </div>
+      <h2 class="text-base font-bold text-white tracking-wide">SOC Analyst Terminal Authentication</h2>
+      <p class="text-xs text-slate-400">Verify credentials to access forensics &amp; decryptions</p>
+    </div>
+
+    <!-- Preset Quick Login Buttons -->
+    <div class="mb-5 p-3 rounded-xl bg-[#0c1220] border border-[#1d2b45]">
+      <p class="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-bold mb-2">Demo 1-Click Evaluation Logins:</p>
+      <div class="grid grid-cols-2 gap-1.5 text-xs">
+        <button onclick="fillLoginPreset('admin')" class="px-2 py-1.5 rounded bg-[#162137] hover:bg-cyan-500/20 text-slate-200 border border-[#273859] text-left transition">
+          🛡️ <b>Admin</b> (Lead SOC)
+        </button>
+        <button onclick="fillLoginPreset('analyst')" class="px-2 py-1.5 rounded bg-[#162137] hover:bg-cyan-500/20 text-slate-200 border border-[#273859] text-left transition">
+          🔍 <b>Analyst</b> (Forensics)
+        </button>
+        <button onclick="fillLoginPreset('operator')" class="px-2 py-1.5 rounded bg-[#162137] hover:bg-cyan-500/20 text-slate-200 border border-[#273859] text-left transition">
+          ⚡ <b>Operator</b> (Triage)
+        </button>
+        <button onclick="fillLoginPreset('guest')" class="px-2 py-1.5 rounded bg-[#162137] hover:bg-cyan-500/20 text-slate-200 border border-[#273859] text-left transition">
+          📋 <b>Auditor</b> (Read Only)
+        </button>
+      </div>
+    </div>
+
+    <form onsubmit="submitLogin(event)" class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Analyst Call-Sign / Username</label>
+        <input type="text" id="login-username" required placeholder="e.g. admin"
+          class="w-full px-3.5 py-2 rounded-lg bg-[#0c1220] border border-[#23314e] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Access Token / Password</label>
+        <input type="password" id="login-password" required placeholder="••••••••" value="admin123"
+          class="w-full px-3.5 py-2 rounded-lg bg-[#0c1220] border border-[#23314e] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Clearance Role Assignment</label>
+        <select id="login-role" class="w-full px-3 py-2 rounded-lg bg-[#0c1220] border border-[#23314e] text-xs text-slate-200 focus:outline-none focus:border-cyan-400 transition">
+          <option value="Lead SOC Analyst">Lead SOC Analyst (Full Decryption)</option>
+          <option value="Senior Forensics Specialist">Senior Forensics Specialist</option>
+          <option value="Incident Responder">Incident Responder (Tier-2)</option>
+          <option value="Compliance Auditor">Compliance Auditor (Read-Only)</option>
+        </select>
+      </div>
+
+      <button type="submit"
+        class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 text-white font-bold text-xs hover:from-cyan-400 hover:to-indigo-500 shadow-lg shadow-cyan-500/20 transition transform active:scale-95">
+        Authenticate Session
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ══════════════════════════════ TOAST ══════════════════════════════ -->
+<div id="toast">
+  <span id="toast-icon" class="text-base">🔔</span>
+  <span id="toast-msg" class="text-xs text-slate-200 font-medium"></span>
+</div>
+
+<!-- ══════════════════════════════ CORE JAVASCRIPT ══════════════════════════════ -->
 <script>
 'use strict';
 
-// ── Chart instances ────────────────────────────────────────────────────────
-let _protoChart = null;
-let _sevChart   = null;
-
-// IOC type colour map
-const IOC_COLORS = {
-  IPv4:'#79c0ff', IPv6:'#79c0ff', URL:'#d2a8ff',
-  Domain:'#58a6ff', Email:'#e3b341',
-  MD5:'#ffa657', SHA1:'#ffa657', SHA256:'#ffa657', CVE:'#f85149',
+// ── Application Global State ───────────────────────────────────────────────
+let _analysisData     = null;
+let _rawPackets       = [];
+let _filteredPackets  = [];
+let _activeTab        = 'suspicious'; // 'suspicious' | 'all'
+let _currentFilter    = {
+  type: null,
+  value: null,
+  label: null,
 };
+let _searchQuery      = '';
+let _sortColumn       = 'risk_score';
+let _sortAsc          = false;
+let _soundEnabled     = true;
 
-// Severity colours for risk panel backgrounds
-const SEV_BG = {
-  CLEAN:   'rgba(35,134,54,.12)',  CLEAN_BD:   'rgba(35,134,54,.3)',
-  LOW:     'rgba(88,166,255,.1)',  LOW_BD:     'rgba(88,166,255,.25)',
-  MEDIUM:  'rgba(187,128,9,.12)', MEDIUM_BD:  'rgba(187,128,9,.3)',
-  HIGH:    'rgba(218,54,51,.15)', HIGH_BD:    'rgba(218,54,51,.4)',
-  CRITICAL:'rgba(218,54,51,.25)', CRITICAL_BD:'rgba(218,54,51,.6)',
-};
+let _protoChart    = null;
+let _sevChart      = null;
+let _timelineChart = null;
 
-// ── Drag & drop ────────────────────────────────────────────────────────────
+let _audioCtx = null;
+
+function playTone(freq, type, duration, gainVal = 0.08) {
+  if (!_soundEnabled) return;
+  try {
+    if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = _audioCtx.createOscillator();
+    const gain = _audioCtx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, _audioCtx.currentTime);
+    gain.gain.setValueAtTime(gainVal, _audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, _audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(_audioCtx.destination);
+    osc.start();
+    osc.stop(_audioCtx.currentTime + duration);
+  } catch (e) {}
+}
+
+function sfxClick()     { playTone(880, 'sine', 0.05, 0.04); }
+function sfxDrillDown() { playTone(540, 'triangle', 0.08, 0.06); setTimeout(() => playTone(720, 'triangle', 0.1, 0.06), 40); }
+function sfxThreat()    { playTone(320, 'sawtooth', 0.12, 0.07); setTimeout(() => playTone(440, 'sawtooth', 0.15, 0.07), 80); }
+function sfxSuccess()   { playTone(440, 'sine', 0.08, 0.06); setTimeout(() => playTone(660, 'sine', 0.08, 0.06), 70); setTimeout(() => playTone(880, 'sine', 0.15, 0.06), 140); }
+
+function toggleSound() {
+  _soundEnabled = !_soundEnabled;
+  document.getElementById('sound-icon').textContent = _soundEnabled ? '🔊' : '🔇';
+  showToast(_soundEnabled ? 'Audio synthesis enabled' : 'Audio muted');
+}
+
+// ── Toast System ───────────────────────────────────────────────────────────
+function showToast(msg, icon = '🔔') {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  document.getElementById('toast-icon').textContent = icon;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ── Number Counter Animation ───────────────────────────────────────────────
+function animateCounter(elementId, targetValue, duration = 1000) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  const start = 0;
+  const startTime = performance.now();
+  function update(currentTime) {
+    const elapsed = currentTime - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const ease = 1 - (1 - progress) * (1 - progress);
+    const current = Math.floor(start + (targetValue - start) * ease);
+    el.textContent = current.toLocaleString();
+    if (progress < 1) requestAnimationFrame(update);
+    else el.textContent = targetValue.toLocaleString();
+  }
+  requestAnimationFrame(update);
+}
+
+// ── Skeleton Pipeline Simulation ───────────────────────────────────────────
+let _skeletonInterval = null;
+function startSkeletonSimulation(filename) {
+  document.getElementById('upload-section').classList.add('hidden');
+  document.getElementById('dashboard').classList.add('hidden');
+  document.getElementById('skeleton-loading').classList.remove('hidden');
+
+  const stages = [
+    { pct: 25, title: `Parsing frames: ${filename}...`, desc: 'Extracting Ethernet, IPv4, TCP/UDP headers via dpkt' },
+    { pct: 50, title: 'Normalizing Payload Streams...', desc: 'Generating multi-base hex matrices & TLS dissections' },
+    { pct: 75, title: 'Extracting 16-D Feature Vectors...', desc: 'Shannon entropy, keyword density, null byte ratios' },
+    { pct: 100, title: 'Running Random Forest AI Inference...', desc: 'Evaluating decision trees, SHAP attributions & CVSS heuristics' },
+  ];
+
+  let currentStage = 0;
+  const pBar = document.getElementById('skeleton-progress-bar');
+  const pText = document.getElementById('skeleton-percent');
+  const tTitle = document.getElementById('skeleton-stage-title');
+  const tDesc = document.getElementById('skeleton-stage-desc');
+
+  pBar.style.width = '25%';
+  pText.textContent = '25%';
+
+  _skeletonInterval = setInterval(() => {
+    currentStage++;
+    if (currentStage < stages.length) {
+      const s = stages[currentStage];
+      pBar.style.width = s.pct + '%';
+      pText.textContent = s.pct + '%';
+      tTitle.textContent = s.title;
+      tDesc.textContent = s.desc;
+    }
+  }, 350);
+}
+
+function stopSkeleton() {
+  if (_skeletonInterval) clearInterval(_skeletonInterval);
+  document.getElementById('skeleton-loading').classList.add('hidden');
+}
+
+// ── Drag & Drop Handlers ───────────────────────────────────────────────────
 function onDragOver(e) {
   e.preventDefault();
   document.getElementById('drop-zone').classList.add('drop-active');
@@ -443,345 +1274,1053 @@ function onFileSelect(e) {
   const file = e.target.files[0];
   if (file) uploadFile(file);
 }
+function openUploadZone() {
+  sfxClick();
+  document.getElementById('upload-section').classList.remove('hidden');
+  document.getElementById('drop-zone').scrollIntoView({ behavior: 'smooth' });
+}
 
-// ── Upload ─────────────────────────────────────────────────────────────────
+// ── Upload & Sample ────────────────────────────────────────────────────────
 async function uploadFile(file) {
-  setLoading(true, 'Uploading and parsing ' + file.name + '…');
+  startSkeletonSimulation(file.name);
   const fd = new FormData();
   fd.append('file', file);
   try {
     const res = await fetch('/api/upload', { method: 'POST', body: fd });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Upload failed');
+    stopSkeleton();
+    sfxSuccess();
     renderDashboard(data, file.name);
+    showToast(`Loaded ${file.name} successfully`, '⚡');
   } catch (err) {
+    stopSkeleton();
+    document.getElementById('upload-section').classList.remove('hidden');
     showError(err.message);
-  } finally {
-    setLoading(false);
   }
 }
 
 async function loadSample(e) {
   e.stopPropagation();
-  setLoading(true, 'Loading attack traffic demo…');
+  startSkeletonSimulation('sample.pcap');
   try {
-    const res  = await fetch('/api/load-sample', { method: 'POST' });
+    const res = await fetch('/api/load-sample', { method: 'POST' });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Failed to load sample');
+    stopSkeleton();
+    sfxSuccess();
     renderDashboard(data, data?.metadata?.source_file || 'sample.pcap');
+    showToast('Attack Traffic Demo loaded (60 packets)', '🛡️');
   } catch (err) {
+    stopSkeleton();
+    document.getElementById('upload-section').classList.remove('hidden');
     showError(err.message);
-  } finally {
-    setLoading(false);
   }
 }
 
-// ── Dashboard render ───────────────────────────────────────────────────────
+// ── Render Dashboard ───────────────────────────────────────────────────────
 function renderDashboard(data, filename) {
   hideError();
+  _analysisData = data;
+  _rawPackets = data.packets || data.suspicious_packets || [];
 
   const pill = document.getElementById('status-pill');
-  pill.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:#3fb950;flex-shrink:0;"></span><span>${esc(filename)}</span>`;
+  pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 live-dot flex-shrink-0"></span><span class="truncate font-mono text-[11px] text-slate-200">${esc(filename)}</span>`;
 
-  const exec  = data.executive_summary || {};
-  const sev   = exec.severity_breakdown || {};
-  const iocs  = data.harvested_iocs || [];
+  document.getElementById('nav-upload-btn').style.display = 'flex';
 
-  setText('m-total',    (exec.total_packets       || 0).toLocaleString());
-  setText('m-payload',  (exec.packets_with_payload || exec.total_suspicious_packets || 0).toLocaleString());
-  setText('m-iocs',     iocs.length.toLocaleString());
-  setText('m-critical', ((sev.CRITICAL || 0) + (sev.HIGH || 0)).toLocaleString());
+  const exec = data.executive_summary || {};
+  const sev  = exec.severity_breakdown || {};
+  const iocs = data.harvested_iocs || [];
 
+  // Animate KPI Numbers
+  animateCounter('m-total', exec.total_packets || _rawPackets.length);
+  animateCounter('m-payload', exec.packets_with_payload || data.metadata?.packets_with_payload || 0);
+  animateCounter('m-iocs', iocs.length);
+  animateCounter('m-critical', (sev.CRITICAL || 0) + (sev.HIGH || 0));
+
+  // Threat Posture Banner
+  const maxScore = exec.highest_risk_score ?? 0;
+  document.getElementById('posture-verdict').textContent = exec.overall_verdict || 'ANALYSIS COMPLETE';
+  document.getElementById('posture-max-score').textContent = `${maxScore} / 100`;
+
+  // Render Charts
   renderProtoChart(data.statistics?.proto_distribution || {});
   renderSevChart(sev);
-  renderFlaggedTable(data.suspicious_packets || []);
-  renderIOCTable(iocs);
+  renderTimelineChart(data.timeline || buildTimelineFallback(_rawPackets));
 
-  document.getElementById('upload-section').style.display = 'none';
-  document.getElementById('dashboard').style.display      = 'block';
+  // Render Tables
+  renderIOCTable(iocs);
+  applyFiltersAndRenderTable();
+
+  // Show Dashboard
+  document.getElementById('upload-section').classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
 }
 
-// ── Charts ─────────────────────────────────────────────────────────────────
-const CHART_PALETTE = ['#58a6ff','#3fb950','#e3b341','#f85149','#d2a8ff','#ffa657','#79c0ff','#7ee787'];
+function buildTimelineFallback(packets) {
+  return packets.map((p, idx) => ({
+    packet_number: p.packet_number,
+    rel_time: idx,
+    risk_score: p.risk_score || 0,
+    severity: p.severity || 'CLEAN',
+    protocol: p.protocol || 'TCP',
+  }));
+}
+
+// ── Interactive Charts ─────────────────────────────────────────────────────
+const CHART_PALETTE = ['#00f0ff', '#6366f1', '#f59e0b', '#ff3366', '#10b981', '#a855f7', '#38bdf8', '#fb7185'];
 
 function renderProtoChart(dist) {
   if (_protoChart) _protoChart.destroy();
   const labels = Object.keys(dist);
   const values = Object.values(dist);
-  _protoChart = new Chart(
-    document.getElementById('chart-proto').getContext('2d'),
-    {
-      type: 'doughnut',
-      data: {
-        labels,
-        datasets: [{
-          data: values,
-          backgroundColor: CHART_PALETTE.slice(0, labels.length),
-          borderWidth: 0,
-          hoverOffset: 4,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '65%',
-        plugins: {
-          legend: {
-            position: 'right',
-            labels: { color: '#8b949e', boxWidth: 10, padding: 14, font: { size: 11 } },
-          },
+
+  const ctx = document.getElementById('chart-proto').getContext('2d');
+  _protoChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: CHART_PALETTE.slice(0, labels.length),
+        borderColor: '#111726',
+        borderWidth: 2,
+        hoverOffset: 8,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '68%',
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: { color: '#94a3b8', boxWidth: 12, padding: 12, font: { family: 'Inter', size: 11 } },
         },
       },
+      onClick: (evt, activeElements) => {
+        if (!activeElements || !activeElements.length) return;
+        const index = activeElements[0].index;
+        const selectedProto = labels[index];
+        sfxDrillDown();
+        drillDown('protocol', selectedProto, `Protocol: ${selectedProto}`);
+      }
     }
-  );
+  });
 }
 
 function renderSevChart(sev) {
   if (_sevChart) _sevChart.destroy();
-  const labels = ['CLEAN','LOW','MEDIUM','HIGH','CRITICAL'];
-  const colors  = ['#3fb950','#58a6ff','#e3b341','#f85149','#da3633'];
-  _sevChart = new Chart(
-    document.getElementById('chart-severity').getContext('2d'),
-    {
-      type: 'bar',
-      data: {
-        labels,
-        datasets: [{
-          data: labels.map(k => sev[k] || 0),
-          backgroundColor: colors,
-          borderRadius: 5,
-          borderSkipped: false,
-        }],
+  const labels = ['CLEAN', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+  const colors = ['#10b981', '#38bdf8', '#f59e0b', '#ef4444', '#ff3366'];
+
+  const ctx = document.getElementById('chart-severity').getContext('2d');
+  _sevChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: labels.map(k => sev[k] || 0),
+        backgroundColor: colors,
+        borderRadius: 6,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { color: '#484f58', font:{size:11} }, grid: { display: false }, border:{color:'#21262d'} },
-          y: { ticks: { color: '#484f58', precision: 0, font:{size:11} }, grid: { color: '#21262d' }, border:{color:'#21262d'} },
-        },
+      scales: {
+        x: { ticks: { color: '#64748b', font: { size: 11, family: 'Inter' } }, grid: { display: false }, border: { color: '#1f2b45' } },
+        y: { ticks: { color: '#64748b', precision: 0, font: { size: 11 } }, grid: { color: '#172238' }, border: { color: '#1f2b45' } },
       },
+      onClick: (evt, activeElements) => {
+        if (!activeElements || !activeElements.length) return;
+        const index = activeElements[0].index;
+        const selectedSev = labels[index];
+        sfxDrillDown();
+        drillDown('severity', selectedSev, `Severity: ${selectedSev}`);
+      }
     }
-  );
+  });
 }
 
-// ── Flagged packets table ──────────────────────────────────────────────────
+function renderTimelineChart(timelinePoints) {
+  if (_timelineChart) _timelineChart.destroy();
+  const ctx = document.getElementById('chart-timeline').getContext('2d');
+
+  const pointColors = timelinePoints.map(p => {
+    if (p.severity === 'CRITICAL' || p.severity === 'HIGH') return '#ff3366';
+    if (p.severity === 'MEDIUM') return '#f59e0b';
+    if (p.severity === 'LOW') return '#38bdf8';
+    return '#10b981';
+  });
+
+  _timelineChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: timelinePoints.map(p => `#${p.packet_number}`),
+      datasets: [{
+        label: 'Threat Score',
+        data: timelinePoints.map(p => p.risk_score),
+        borderColor: '#4f46e5',
+        backgroundColor: 'rgba(99, 102, 241, 0.1)',
+        borderWidth: 1.5,
+        fill: true,
+        pointBackgroundColor: pointColors,
+        pointBorderColor: '#0a0e17',
+        pointBorderWidth: 1.5,
+        pointRadius: 4.5,
+        pointHoverRadius: 7,
+        tension: 0.25,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+      },
+      scales: {
+        x: { ticks: { color: '#64748b', maxTicksLimit: 20, font: { size: 10 } }, grid: { display: false }, border: { color: '#1f2b45' } },
+        y: { min: 0, max: 100, ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: '#172238' }, border: { color: '#1f2b45' } },
+      },
+      onClick: (evt, activeElements) => {
+        if (!activeElements || !activeElements.length) return;
+        const index = activeElements[0].index;
+        const pt = timelinePoints[index];
+        sfxClick();
+        openInspector(pt.packet_number);
+      }
+    }
+  });
+}
+
+// ── Drill Down & Filtering Logic ───────────────────────────────────────────
+function drillDown(type, value, label) {
+  _currentFilter = { type, value, label };
+  updateActiveFilterChips();
+  applyFiltersAndRenderTable();
+  showToast(`Filtered: ${label}`, '🔍');
+}
+
+function drillDownCard(category) {
+  sfxDrillDown();
+  document.querySelectorAll('.metric-card').forEach(c => c.classList.remove('active-filter'));
+
+  if (category === 'all') {
+    clearAllFilters();
+    showToast('Showing all packets', '📋');
+  } else if (category === 'payload') {
+    document.getElementById('kpi-card-payload').classList.add('active-filter');
+    drillDown('payload', true, 'Application Payload Only');
+  } else if (category === 'iocs') {
+    document.getElementById('kpi-card-iocs').classList.add('active-filter');
+    drillDown('iocs', true, 'Packets with IOCs');
+    openIocModal();
+  } else if (category === 'critical') {
+    document.getElementById('kpi-card-critical').classList.add('active-filter');
+    drillDown('critical', true, 'Severity: Critical & High');
+  }
+}
+
+function filterByCritical() {
+  sfxThreat();
+  drillDownCard('critical');
+}
+
+function clearAllFilters() {
+  sfxClick();
+  _currentFilter = { type: null, value: null, label: null };
+  _searchQuery = '';
+  document.getElementById('packet-search').value = '';
+  document.querySelectorAll('.metric-card').forEach(c => c.classList.remove('active-filter'));
+  updateActiveFilterChips();
+  applyFiltersAndRenderTable();
+  showToast('Filters cleared', '✨');
+}
+
+function updateActiveFilterChips() {
+  const container = document.getElementById('active-filter-chips');
+  const clearBtn  = document.getElementById('clear-filters-btn');
+
+  if (!_currentFilter.type && !_searchQuery) {
+    container.innerHTML = `<span class="px-2.5 py-1 rounded-md text-xs font-mono bg-[#162138] border border-[#27395c] text-slate-400">None (All Packets)</span>`;
+    clearBtn.style.display = 'none';
+    return;
+  }
+
+  let html = '';
+  if (_currentFilter.label) {
+    html += `
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono bg-cyan-950 text-cyan-300 border border-cyan-800">
+        <span>${esc(_currentFilter.label)}</span>
+        <button onclick="removeFilter()" class="hover:text-white font-bold">&times;</button>
+      </span>
+    `;
+  }
+  if (_searchQuery) {
+    html += `
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
+        <span>Search: "${esc(_searchQuery)}"</span>
+        <button onclick="clearSearch()" class="hover:text-white font-bold">&times;</button>
+      </span>
+    `;
+  }
+
+  container.innerHTML = html;
+  clearBtn.style.display = 'inline-flex';
+}
+
+function removeFilter() {
+  _currentFilter = { type: null, value: null, label: null };
+  updateActiveFilterChips();
+  applyFiltersAndRenderTable();
+}
+
+function clearSearch() {
+  _searchQuery = '';
+  document.getElementById('packet-search').value = '';
+  updateActiveFilterChips();
+  applyFiltersAndRenderTable();
+}
+
+function onSearchInput(e) {
+  _searchQuery = e.target.value.trim().toLowerCase();
+  updateActiveFilterChips();
+  applyFiltersAndRenderTable();
+}
+
+function switchPacketTab(tab) {
+  sfxClick();
+  _activeTab = tab;
+  const btnSusp = document.getElementById('tab-suspicious');
+  const btnAll  = document.getElementById('tab-all');
+  if (tab === 'suspicious') {
+    btnSusp.className = 'px-3 py-1 rounded-md text-white bg-indigo-600 transition';
+    btnAll.className  = 'px-3 py-1 rounded-md text-slate-400 hover:text-white transition';
+  } else {
+    btnAll.className  = 'px-3 py-1 rounded-md text-white bg-indigo-600 transition';
+    btnSusp.className = 'px-3 py-1 rounded-md text-slate-400 hover:text-white transition';
+  }
+  applyFiltersAndRenderTable();
+}
+
+// ── Filter Application & Table Rendering ───────────────────────────────────
+function applyFiltersAndRenderTable() {
+  let list = _rawPackets;
+
+  // Base tab filter
+  if (_activeTab === 'suspicious') {
+    list = list.filter(p => (p.risk_score || 0) >= 1 || p.ml_threat?.is_malicious);
+  }
+
+  // Drill-down filter
+  if (_currentFilter.type === 'protocol') {
+    list = list.filter(p => (p.protocol || '').toUpperCase() === _currentFilter.value.toUpperCase());
+  } else if (_currentFilter.type === 'severity') {
+    list = list.filter(p => (p.severity || 'CLEAN').toUpperCase() === _currentFilter.value.toUpperCase());
+  } else if (_currentFilter.type === 'payload') {
+    list = list.filter(p => (p.payload_length || 0) > 0);
+  } else if (_currentFilter.type === 'iocs') {
+    list = list.filter(p => (p.iocs && p.iocs.length > 0));
+  } else if (_currentFilter.type === 'critical') {
+    list = list.filter(p => p.severity === 'CRITICAL' || p.severity === 'HIGH');
+  } else if (_currentFilter.type === 'ioc_ref') {
+    const refs = _currentFilter.value || [];
+    list = list.filter(p => refs.includes(p.packet_number));
+  }
+
+  // Live text search
+  if (_searchQuery) {
+    const q = _searchQuery;
+    list = list.filter(p => {
+      const num   = String(p.packet_number);
+      const proto = String(p.protocol || '').toLowerCase();
+      const src   = String(p.src || '').toLowerCase();
+      const dst   = String(p.dst || '').toLowerCase();
+      const mlCls = String(p.ml_threat?.predicted_class_name || '').toLowerCase();
+      const finds = (p.findings || []).join(' ').toLowerCase();
+      return num.includes(q) || proto.includes(q) || src.includes(q) || dst.includes(q) || mlCls.includes(q) || finds.includes(q);
+    });
+  }
+
+  // Sort
+  list.sort((a, b) => {
+    let va = a[_sortColumn];
+    let vb = b[_sortColumn];
+    if (typeof va === 'string') va = va.toLowerCase();
+    if (typeof vb === 'string') vb = vb.toLowerCase();
+    if (va < vb) return _sortAsc ? -1 : 1;
+    if (va > vb) return _sortAsc ? 1 : -1;
+    return 0;
+  });
+
+  _filteredPackets = list;
+  renderFlaggedTable(list);
+}
+
+function sortTable(column) {
+  sfxClick();
+  if (_sortColumn === column) {
+    _sortAsc = !_sortAsc;
+  } else {
+    _sortColumn = column;
+    _sortAsc = false;
+  }
+
+  ['packet_number', 'protocol', 'flow', 'risk_score', 'severity'].forEach(c => {
+    const el = document.getElementById('sort-' + c);
+    if (el) el.textContent = '';
+  });
+
+  const arrow = document.getElementById('sort-' + column);
+  if (arrow) arrow.textContent = _sortAsc ? '▲' : '▼';
+
+  applyFiltersAndRenderTable();
+}
+
 function renderFlaggedTable(packets) {
   const tbody = document.getElementById('flagged-tbody');
   const empty = document.getElementById('flagged-empty');
   const count = document.getElementById('flagged-count');
   tbody.innerHTML = '';
 
+  count.textContent = `${packets.length} of ${_rawPackets.length} packets`;
+
   if (!packets.length) {
-    empty.style.display = 'block';
-    count.textContent   = '';
+    empty.classList.remove('hidden');
     return;
   }
-  empty.style.display = 'none';
-  count.textContent   = packets.length + ' packets';
+  empty.classList.add('hidden');
 
   packets.forEach(p => {
     const sev     = p.severity || 'CLEAN';
     const src     = p.src || 'N/A';
     const dst     = p.dst || 'N/A';
-    const finding = p.findings?.[0] ? esc(p.findings[0]) : '<span style="color:#484f58;">—</span>';
+    const finding = p.findings?.[0] ? esc(p.findings[0]) : '<span class="text-slate-500">—</span>';
     const tr      = document.createElement('tr');
     tr.className  = 'tbl-row';
-    tr.style.borderBottom = '1px solid #21262d';
-    tr.innerHTML  = `
-      <td style="padding:11px 20px;" class="mono" style="font-size:0.78rem; color:#8b949e;">#${p.packet_number}</td>
-      <td style="padding:11px 16px; font-size:0.8rem; color:#c9d1d9;">${esc(p.protocol || '')}</td>
-      <td style="padding:11px 16px; font-size:0.75rem;" class="mono"><span style="color:#8b949e;">${esc(src)}</span><br><span style="color:#484f58; font-size:0.68rem;">&#8594; ${esc(dst)}</span></td>
-      <td style="padding:11px 16px; font-size:0.88rem; font-weight:700; color:#e6edf3;">${p.risk_score}</td>
-      <td style="padding:11px 16px;"><span class="sev-${sev}" style="font-size:0.68rem; font-weight:700; padding:3px 9px; border-radius:99px;">${sev}</span></td>
-      <td style="padding:11px 16px; font-size:0.78rem; color:#8b949e; max-width:280px;">${finding}</td>
+
+    let scoreColor = 'text-slate-300';
+    if (p.risk_score >= 80) scoreColor = 'text-rose-400 font-extrabold';
+    else if (p.risk_score >= 50) scoreColor = 'text-amber-400 font-bold';
+    else if (p.risk_score >= 20) scoreColor = 'text-cyan-400 font-semibold';
+
+    // ML Tag
+    const ml = p.ml_threat || {};
+    const mlClass = ml.predicted_class_name || 'BENIGN';
+    const mlConf  = ml.confidence ? Math.round(ml.confidence * 100) : 0;
+    const isMal   = ml.is_malicious;
+    const mlBadgeClass = isMal ? 'bg-rose-950 text-rose-300 border-rose-800' : 'bg-slate-900 text-slate-400 border-slate-700';
+
+    tr.innerHTML = `
+      <td class="py-3 px-5 font-mono text-cyan-400 font-semibold">#${p.packet_number}</td>
+      <td class="py-3 px-4 text-slate-200 font-semibold">${esc(p.protocol || '')}</td>
+      <td class="py-3 px-4 font-mono text-[11px]">
+        <span class="text-slate-300">${esc(src)}</span>
+        <span class="text-slate-500 mx-1">&rarr;</span>
+        <span class="text-slate-400">${esc(dst)}</span>
+      </td>
+      <td class="py-3 px-4 text-sm font-mono ${scoreColor}">${p.risk_score}</td>
+      <td class="py-3 px-4">
+        <span class="sev-badge sev-${sev}">${sev}</span>
+      </td>
+      <td class="py-3 px-4">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono border ${mlBadgeClass}">
+          <span>${esc(mlClass)}</span>
+          <span class="opacity-75">(${mlConf}%)</span>
+        </span>
+      </td>
+      <td class="py-3 px-4 text-slate-300 max-w-xs truncate" title="${p.findings?.[0] ? esc(p.findings[0]) : ''}">
+        ${finding}
+      </td>
     `;
-    tr.addEventListener('click', () => openInspector(p.packet_number));
+    tr.addEventListener('click', () => {
+      sfxClick();
+      openInspector(p.packet_number);
+    });
     tbody.appendChild(tr);
   });
 }
 
-// ── IOC table ──────────────────────────────────────────────────────────────
+// ── Harvested IOCs Table (Click to Drill Down) ─────────────────────────────
+const IOC_COLORS = {
+  IPv4: '#38bdf8', IPv6: '#38bdf8', URL: '#c084fc',
+  Domain: '#818cf8', Email: '#fbbf24',
+  MD5: '#fb923c', SHA1: '#fb923c', SHA256: '#fb923c', CVE: '#ff3366',
+};
+
 function renderIOCTable(iocs) {
   const tbody = document.getElementById('ioc-tbody');
   const empty = document.getElementById('ioc-empty');
   const count = document.getElementById('ioc-count');
   tbody.innerHTML = '';
 
+  count.textContent = `${iocs.length} indicators`;
+
   if (!iocs.length) {
-    empty.style.display = 'block';
-    count.textContent   = '';
+    empty.classList.remove('hidden');
     return;
   }
-  empty.style.display = 'none';
-  count.textContent   = iocs.length + ' indicators';
+  empty.classList.add('hidden');
 
   iocs.forEach(ioc => {
     const typeKey = ioc.ioc_type || ioc.type;
     const val     = ioc.value;
-    const col     = IOC_COLORS[typeKey] || '#8b949e';
+    const col     = IOC_COLORS[typeKey] || '#94a3b8';
+    const refs    = ioc.packet_references || [];
     const tr      = document.createElement('tr');
-    tr.style.borderBottom = '1px solid #21262d';
-    tr.innerHTML  = `
-      <td style="padding:10px 20px; font-size:0.75rem; font-weight:600; color:${col}; white-space:nowrap;">${esc(typeKey)}</td>
-      <td style="padding:10px 16px; font-size:0.75rem; color:#c9d1d9; word-break:break-all;" class="mono">${esc(val)}</td>
-      <td style="padding:10px 16px; font-size:0.75rem; color:#484f58;">${esc(ioc.context || '')}</td>
+    tr.className  = 'tbl-row group';
+
+    tr.innerHTML = `
+      <td class="py-3 px-5 font-bold" style="color:${col};">${esc(typeKey)}</td>
+      <td class="py-3 px-4 font-mono text-slate-200 font-semibold break-all">${esc(val)}</td>
+      <td class="py-3 px-4">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800 group-hover:border-cyan-400 transition">
+          ${refs.length} pkt${refs.length > 1 ? 's' : ''} [${refs.slice(0, 3).map(n => '#' + n).join(', ')}${refs.length > 3 ? '...' : ''}]
+        </span>
+      </td>
+      <td class="py-3 px-4 text-slate-400 text-[11px]">${esc(ioc.context || 'Harvested via payload extraction')}</td>
     `;
+    tr.addEventListener('click', () => {
+      sfxDrillDown();
+      drillDown('ioc_ref', refs, `IOC: [${typeKey}] ${val}`);
+      document.querySelector('main').scrollIntoView({ behavior: 'smooth' });
+    });
     tbody.appendChild(tr);
   });
 }
 
-// ── Packet inspector modal ─────────────────────────────────────────────────
-async function openInspector(n) {
+// ── Packet Inspector Modal ─────────────────────────────────────────────────
+let _currentInspectedPacket = null;
+
+async function openInspector(packetNumber) {
   const overlay = document.getElementById('modal-overlay');
-  document.getElementById('modal-title').textContent   = `Packet #${n} Inspector`;
-  document.getElementById('modal-loading').style.display = 'flex';
-  document.getElementById('modal-content').style.display = 'none';
-  overlay.style.display = 'flex';
-  overlay.style.alignItems = 'flex-start';
-  overlay.style.justifyContent = 'center';
+  document.getElementById('modal-pkt-num').textContent = packetNumber;
+  document.getElementById('modal-title').textContent = `Packet #${packetNumber} Deep Inspector`;
+  document.getElementById('modal-loading').classList.remove('hidden');
+  document.getElementById('modal-content').classList.add('hidden');
+  overlay.scrollTop = 0;
+  overlay.classList.remove('hidden');
 
   try {
-    const res = await fetch(`/api/packets/${n}`);
-    if (!res.ok) throw new Error('Not found');
-    populateModal(await res.json());
-    document.getElementById('modal-loading').style.display = 'none';
-    document.getElementById('modal-content').style.display = 'block';
+    const res = await fetch(`/api/packets/${packetNumber}`);
+    if (!res.ok) throw new Error('Packet inspection data not found');
+    const data = await res.json();
+    _currentInspectedPacket = data;
+    populateModal(data);
+    document.getElementById('modal-loading').classList.add('hidden');
+    document.getElementById('modal-content').classList.remove('hidden');
   } catch (err) {
-    document.getElementById('modal-loading').style.display = 'none';
-    document.getElementById('modal-content').style.display = 'block';
-    document.getElementById('modal-content').innerHTML =
-      `<p style="color:#f85149;font-size:0.82rem;padding:16px 0;">Error: ${esc(err.message)}</p>`;
+    document.getElementById('modal-loading').classList.add('hidden');
+    document.getElementById('modal-content').classList.remove('hidden');
+    document.getElementById('modal-content').innerHTML = `
+      <div class="p-6 text-center text-rose-400 font-mono text-xs">Error loading packet data: ${esc(err.message)}</div>
+    `;
   }
 }
 
 function populateModal(d) {
-  setText('mi-flow',    (d.src || 'N/A') + '  →  ' + (d.dst || 'N/A'));
-  setText('mi-proto',   [d.protocol, d.app_proto].filter(Boolean).join(' / '));
-  setText('mi-size',    `${d.wire_length || 0} B  /  ${d.payload_length || 0} B payload`);
+  setText('mi-flow', `${d.src || 'N/A'}  →  ${d.dst || 'N/A'}`);
+  setText('mi-proto', [d.protocol, d.app_proto].filter(Boolean).join(' / '));
+  setText('mi-size', `${d.wire_length || 0} bytes on wire  /  ${d.payload_length || 0} bytes payload`);
 
   // Risk panel
   const ta  = d.threat_assessment || {};
   const sev = ta.severity || 'CLEAN';
-  const bg  = SEV_BG[sev]    || 'rgba(255,255,255,0.05)';
-  const bd  = SEV_BG[sev+'_BD'] || '#30363d';
-  const panel = document.getElementById('mi-risk-panel');
-  panel.style.background = bg;
-  panel.style.borderColor = bd;
-
-  setText('mi-score',   ta.score ?? 0);
+  setText('mi-score', ta.score ?? 0);
   setText('mi-entropy', (ta.entropy || 0).toFixed(4));
-  setText('mi-ioc-n',   (ta.iocs || []).length);
+  setText('mi-ioc-n', (ta.iocs || []).length);
 
   const badge = document.getElementById('mi-sev-badge');
-  badge.textContent   = sev;
-  badge.className     = `sev-${sev}`;
-  badge.style.cssText += 'font-size:0.68rem; font-weight:700; padding:3px 10px; border-radius:99px;';
+  badge.textContent = sev;
+  badge.className = `sev-badge sev-${sev}`;
 
   const findingsEl = document.getElementById('mi-findings');
   findingsEl.innerHTML = (ta.findings || [])
-    .map(f => `<span style="display:block;">&#8227; ${esc(f)}</span>`)
+    .map(f => `<p class="flex items-start gap-1.5"><span class="text-cyan-400 font-bold">&#8227;</span> <span>${esc(f)}</span></p>`)
     .join('');
+
+  // Explainable AI & SHAP Panel
+  const ml = d.ml_threat || {};
+  const exp = d.ml_explanation || {};
+  const mlBadge = document.getElementById('mi-ml-badge');
+  const mlClass = exp.predicted_class || ml.predicted_class_name || 'BENIGN';
+  const confPct = Math.round((exp.confidence || ml.confidence || 0) * 100);
+
+  mlBadge.textContent = `${mlClass} (${confPct}% Confidence)`;
+  mlBadge.className = exp.is_malicious
+    ? 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-950 text-rose-300 border border-rose-700'
+    : 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-950 text-emerald-300 border border-emerald-700';
+
+  setText('mi-ml-summary-line', `Classification result derived from Random Forest feature trees (ML Threat Score: ${ml.threat_score_ml || 0}/100).`);
+
+  // Render SHAP Bars
+  const shapContainer = document.getElementById('mi-shap-bars');
+  shapContainer.innerHTML = '';
+  const topFeats = exp.top_features || [];
+  topFeats.forEach(f => {
+    const pct = Math.abs(f.contribution_pct || 0);
+    const barColor = f.contribution_pct >= 0 ? 'bg-indigo-500' : 'bg-cyan-500';
+    const div = document.createElement('div');
+    div.className = 'space-y-1';
+    div.innerHTML = `
+      <div class="flex items-center justify-between text-[11px]">
+        <span class="text-slate-300 font-medium">${esc(f.label)} <span class="font-mono text-slate-500">(${f.value})</span></span>
+        <span class="font-mono font-bold text-indigo-300">+${pct}% impact</span>
+      </div>
+      <div class="w-full bg-[#0a0f1c] rounded-full h-1.5 overflow-hidden border border-[#1e2a44]">
+        <div class="${barColor} h-1.5 rounded-full" style="width: ${Math.min(pct * 2.5, 100)}%;"></div>
+      </div>
+    `;
+    shapContainer.appendChild(div);
+  });
+
+  // Render AI Rationales
+  const ratContainer = document.getElementById('mi-ml-rationales');
+  ratContainer.innerHTML = '';
+  (exp.human_readable_rationales || []).forEach(r => {
+    const p = document.createElement('p');
+    p.className = 'flex items-start gap-1.5';
+    p.innerHTML = `<span class="text-indigo-400 font-bold">&#10003;</span> <span>${esc(r)}</span>`;
+    ratContainer.appendChild(p);
+  });
+
+  // TLS Records
+  const tlsSection = document.getElementById('mi-tls-section');
+  const tlsContent = document.getElementById('mi-tls-content');
+  const tlsRecords = d.tls_records || [];
+  if (tlsRecords.length) {
+    tlsSection.classList.remove('hidden');
+    tlsContent.innerHTML = tlsRecords.map(r => `
+      <div class="p-2 rounded bg-[#090f1d] border border-[#1a2842] flex items-center justify-between">
+        <div>
+          <p class="font-bold text-cyan-300">${esc(r.content_type_name)} (${esc(r.version_name)})</p>
+          <p class="text-[10px] text-slate-400 font-mono">${r.sni ? 'SNI Target: ' + esc(r.sni) : (r.is_application_data ? 'Encrypted TLS Application Data' : 'Cipher Suites: ' + r.cipher_suites_count)}</p>
+        </div>
+        <span class="font-mono text-[10px] text-slate-400">${r.length} bytes</span>
+      </div>
+    `).join('');
+  } else {
+    tlsSection.classList.add('hidden');
+  }
 
   // Hex dump
   const norm = d.byte_normalization || {};
   const hexEl = document.getElementById('mi-hexdump');
   const noPayEl = document.getElementById('mi-no-payload');
   if (norm.hex_dump) {
-    hexEl.textContent     = norm.hex_dump;
-    hexEl.style.display   = 'block';
-    noPayEl.style.display = 'none';
+    hexEl.textContent = norm.hex_dump;
+    hexEl.classList.remove('hidden');
+    noPayEl.classList.add('hidden');
   } else {
-    hexEl.style.display   = 'none';
-    noPayEl.style.display = 'block';
+    hexEl.classList.add('hidden');
+    noPayEl.classList.remove('hidden');
   }
 
   // Decoded artifacts
-  const arts     = d.decoded_artifacts || [];
+  const arts = d.decoded_artifacts || [];
   const artsTbody = document.getElementById('mi-artifacts-tbody');
-  const noArts   = document.getElementById('mi-no-artifacts');
+  const noArts = document.getElementById('mi-no-artifacts');
   artsTbody.innerHTML = '';
   if (arts.length) {
-    noArts.style.display = 'none';
+    noArts.classList.add('hidden');
     arts.forEach(a => {
       const tr = document.createElement('tr');
-      tr.style.borderBottom = '1px solid #21262d';
+      tr.className = 'border-b border-[#1c2840]';
       tr.innerHTML = `
-        <td style="padding:8px 0; color:#e3b341; font-weight:600;">${esc(a.encoding)}</td>
-        <td class="mono" style="padding:8px 10px; color:#484f58; font-size:0.72rem; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc((a.original||'').slice(0,60))}</td>
-        <td class="mono" style="padding:8px 0; color:#c9d1d9; font-size:0.72rem; word-break:break-all;">${esc((a.decoded_text||'').slice(0,140))}</td>
+        <td class="py-2.5 px-4 font-bold text-amber-400 font-mono text-[11px]">${esc(a.encoding)}</td>
+        <td class="py-2.5 px-4 font-mono text-[11px] text-slate-400 max-w-xs truncate">${esc((a.original || '').slice(0, 60))}</td>
+        <td class="py-2.5 px-4 font-mono text-[11px] text-cyan-300 break-all">${esc((a.decoded_text || '').slice(0, 160))}</td>
       `;
       artsTbody.appendChild(tr);
     });
   } else {
-    noArts.style.display = 'block';
+    noArts.classList.remove('hidden');
   }
 
-  // IOC chips
-  const pktIocs   = ta.iocs || [];
+  // Extracted IOC chips
+  const pktIocs = ta.iocs || [];
   const iocsSection = document.getElementById('mi-iocs-section');
-  const iocsList    = document.getElementById('mi-iocs-list');
+  const iocsList = document.getElementById('mi-iocs-list');
   iocsList.innerHTML = '';
   if (pktIocs.length) {
-    iocsSection.style.display = 'block';
+    iocsSection.classList.remove('hidden');
     pktIocs.forEach(ioc => {
-      const col  = IOC_COLORS[ioc.ioc_type] || '#8b949e';
+      const col = IOC_COLORS[ioc.ioc_type] || '#94a3b8';
       const chip = document.createElement('span');
-      chip.className = 'mono';
-      chip.style.cssText = `font-size:0.72rem; padding:3px 10px; border-radius:99px; background:#0d1117; border:1px solid #30363d; color:${col}; white-space:nowrap;`;
+      chip.className = 'px-2.5 py-1 rounded-md font-mono text-[11px] bg-[#0c1220] border border-[#23314e]';
+      chip.style.color = col;
       chip.textContent = `[${ioc.ioc_type}] ${ioc.value}`;
       iocsList.appendChild(chip);
     });
   } else {
-    iocsSection.style.display = 'none';
+    iocsSection.classList.add('hidden');
   }
 }
 
+function copyModalData() {
+  if (!_currentInspectedPacket) return;
+  const jsonStr = JSON.stringify(_currentInspectedPacket, null, 2);
+  navigator.clipboard.writeText(jsonStr).then(() => {
+    sfxSuccess();
+    showToast('Packet JSON copied to clipboard!', '📋');
+  });
+}
+
 function closeModal() {
-  document.getElementById('modal-overlay').style.display = 'none';
+  sfxClick();
+  document.getElementById('modal-overlay').classList.add('hidden');
 }
 function onOverlayClick(e) {
   if (e.target === document.getElementById('modal-overlay')) closeModal();
 }
 
-// ── Export ─────────────────────────────────────────────────────────────────
-function toggleExportMenu() {
-  const menu = document.getElementById('export-menu');
-  const open = menu.style.display === 'none' || !menu.style.display;
-  menu.style.display = open ? 'block' : 'none';
-  if (open) setTimeout(() => document.addEventListener('click', hideMenuOnce, { once: true }), 50);
-}
-function hideMenuOnce() {
-  document.getElementById('export-menu').style.display = 'none';
-}
-function exportReport(type) {
-  document.getElementById('export-menu').style.display = 'none';
-  window.location.href = '/api/export/' + type;
-}
+// ── Academic Benchmark Modal ───────────────────────────────────────────────
+async function openBenchmarkModal() {
+  sfxClick();
+  const modal = document.getElementById('benchmark-modal');
+  modal.classList.remove('hidden');
+  const loading = document.getElementById('benchmark-loading');
+  const content = document.getElementById('benchmark-content');
+  loading.classList.remove('hidden');
+  content.classList.add('hidden');
 
-// ── UI helpers ─────────────────────────────────────────────────────────────
-function setLoading(on, text) {
-  const sec   = document.getElementById('upload-section');
-  const zone  = document.getElementById('drop-zone');
-  const prog  = document.getElementById('upload-loading');
-
-  if (on) {
-    zone.style.display  = 'none';
-    prog.style.display  = 'flex';
-    if (text) setText('loading-text', text);
-  } else {
-    zone.style.display  = 'block';
-    prog.style.display  = 'none';
+  try {
+    const res = await fetch('/api/ml/evaluate');
+    if (!res.ok) throw new Error('Benchmark failed');
+    const data = await res.json();
+    populateBenchmarkModal(data);
+    loading.classList.add('hidden');
+    content.classList.remove('hidden');
+  } catch (err) {
+    loading.innerHTML = `<p class="text-xs text-rose-400 font-mono">Error: ${esc(err.message)}</p>`;
   }
 }
+
+function closeBenchmarkModal() {
+  document.getElementById('benchmark-modal').classList.add('hidden');
+}
+
+function populateBenchmarkModal(data) {
+  const tbody = document.getElementById('benchmark-tbody');
+  tbody.innerHTML = '';
+
+  const models = data.models || {};
+  for (const key in models) {
+    const m = models[key];
+    const tr = document.createElement('tr');
+    tr.className = 'border-b border-[#182337]';
+    tr.innerHTML = `
+      <td class="py-3 px-4 font-semibold text-slate-200">${esc(m.name)}</td>
+      <td class="py-3 px-3 text-right font-mono font-bold text-emerald-400">${(m.accuracy * 100).toFixed(1)}%</td>
+      <td class="py-3 px-3 text-right font-mono text-slate-300">${(m.precision * 100).toFixed(1)}%</td>
+      <td class="py-3 px-3 text-right font-mono text-slate-300">${(m.recall * 100).toFixed(1)}%</td>
+      <td class="py-3 px-3 text-right font-mono font-bold text-indigo-400">${m.f1_score.toFixed(4)}</td>
+      <td class="py-3 px-3 text-right font-mono text-cyan-400">${m.latency_us_per_packet} &mu;s</td>
+    `;
+    tbody.appendChild(tr);
+  }
+
+  // Feature importances
+  const featsContainer = document.getElementById('benchmark-features');
+  featsContainer.innerHTML = '';
+  const importances = data.feature_importances || {};
+  const sorted = Object.entries(importances).sort((a, b) => b[1] - a[1]);
+  sorted.slice(0, 8).forEach(([feat, val]) => {
+    const pct = (val * 100).toFixed(1);
+    const div = document.createElement('div');
+    div.className = 'p-2 rounded bg-[#090f1d] border border-[#1a2842] flex items-center justify-between';
+    div.innerHTML = `
+      <span class="text-slate-300 font-medium">${esc(feat)}</span>
+      <span class="font-mono text-indigo-300 font-bold">${pct}%</span>
+    `;
+    featsContainer.appendChild(div);
+  });
+}
+
+// ── Harvested IOCs Modal Pop-Up ──────────────────────────────────────────
+let _iocModalTypeFilter = 'ALL';
+let _iocModalSearchQuery = '';
+
+function openIocModal() {
+  sfxClick();
+  const modal = document.getElementById('ioc-modal');
+  modal.classList.remove('hidden');
+  _iocModalTypeFilter = 'ALL';
+  _iocModalSearchQuery = '';
+  const searchInput = document.getElementById('ioc-modal-search');
+  if (searchInput) searchInput.value = '';
+  document.querySelectorAll('#ioc-modal-filter-chips .ioc-filter-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-filter') === 'ALL');
+  });
+  renderIocModalList();
+}
+
+function closeIocModal() {
+  sfxClick();
+  document.getElementById('ioc-modal').classList.add('hidden');
+}
+
+function onIocModalOverlayClick(e) {
+  if (e.target === document.getElementById('ioc-modal')) closeIocModal();
+}
+
+function setIocModalTypeFilter(type) {
+  sfxClick();
+  _iocModalTypeFilter = type;
+  document.querySelectorAll('#ioc-modal-filter-chips .ioc-filter-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-filter') === type);
+  });
+  renderIocModalList();
+}
+
+function filterIocModalList() {
+  const input = document.getElementById('ioc-modal-search');
+  _iocModalSearchQuery = (input ? input.value : '').trim().toLowerCase();
+  renderIocModalList();
+}
+
+function renderIocModalList() {
+  const listEl  = document.getElementById('ioc-modal-list');
+  const emptyEl = document.getElementById('ioc-modal-empty');
+  const badgeEl = document.getElementById('ioc-modal-count-badge');
+  listEl.innerHTML = '';
+
+  const allIocs = (_analysisData && _analysisData.harvested_iocs) ? _analysisData.harvested_iocs : [];
+  if (badgeEl) badgeEl.textContent = `${allIocs.length} Detected`;
+
+  let filtered = allIocs;
+
+  if (_iocModalTypeFilter !== 'ALL') {
+    filtered = filtered.filter(item => {
+      const t = (item.ioc_type || item.type || '').toUpperCase();
+      if (_iocModalTypeFilter === 'IP') return t.includes('IP');
+      if (_iocModalTypeFilter === 'DOMAIN') return t.includes('DOMAIN');
+      if (_iocModalTypeFilter === 'URL') return t.includes('URL');
+      if (_iocModalTypeFilter === 'CVE') return t.includes('CVE');
+      if (_iocModalTypeFilter === 'CRED') return t.includes('PASSWORD') || t.includes('AUTH') || t.includes('CREDENTIAL') || t.includes('USER');
+      if (_iocModalTypeFilter === 'HASH') return t.includes('MD5') || t.includes('SHA');
+      return true;
+    });
+  }
+
+  if (_iocModalSearchQuery) {
+    const q = _iocModalSearchQuery;
+    filtered = filtered.filter(item => {
+      const val = (item.value || '').toLowerCase();
+      const typ = (item.ioc_type || item.type || '').toLowerCase();
+      const ctx = (item.context || '').toLowerCase();
+      return val.includes(q) || typ.includes(q) || ctx.includes(q);
+    });
+  }
+
+  if (!filtered.length) {
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+  emptyEl.classList.add('hidden');
+
+  filtered.forEach(item => {
+    const typeKey = item.ioc_type || item.type || 'IOC';
+    const val     = item.value || '';
+    const col     = IOC_COLORS[typeKey] || '#fbbf24';
+    const refs    = item.packet_references || [];
+
+    const row = document.createElement('div');
+    row.className = 'p-3 rounded-xl bg-[#0b1220] border border-[#1b2944] hover:border-[#2f4672] transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5';
+
+    // Packet ref pills
+    const refPillsHtml = refs.map(n => `
+      <button onclick="closeIocModal(); openInspector(${n});" title="Deep inspect Packet #${n}"
+        class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/80 hover:bg-cyan-500 hover:text-black text-cyan-300 border border-cyan-800 transition">
+        #${n}
+      </button>
+    `).join('');
+
+    row.innerHTML = `
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono" style="background:${col}1a; color:${col}; border:1px solid ${col}4d;">
+            ${esc(typeKey)}
+          </span>
+          <span class="text-[11px] text-slate-400 font-mono">${refs.length} occurrence${refs.length > 1 ? 's' : ''}</span>
+        </div>
+        <p class="font-mono text-xs font-semibold text-slate-100 break-all select-all">${esc(val)}</p>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-between sm:justify-end">
+        <div class="flex items-center gap-1 flex-wrap">
+          ${refPillsHtml}
+        </div>
+        <div class="flex items-center gap-1.5 flex-shrink-0">
+          <button onclick="copyIocValue('${esc(val).replace(/'/g, "\\'")}')" title="Copy indicator value"
+            class="px-2.5 py-1 rounded-lg bg-[#141f35] hover:bg-[#1a2b4a] border border-[#263a62] text-[11px] text-slate-300 hover:text-white transition flex items-center gap-1">
+            📋 Copy
+          </button>
+          <button onclick="closeIocModal(); drillDown('ioc_ref', ${JSON.stringify(refs)}, 'IOC: [${esc(typeKey)}] ${esc(val).slice(0, 20)}');" title="Filter packet list to matching frames"
+            class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-semibold text-amber-300 transition">
+            Filter Table
+          </button>
+        </div>
+      </div>
+    `;
+
+    listEl.appendChild(row);
+  });
+}
+
+function copyIocValue(val) {
+  sfxClick();
+  navigator.clipboard.writeText(val).then(() => {
+    sfxSuccess();
+    showToast(`Copied: ${val.slice(0, 32)}`, '📋');
+  });
+}
+
+function copyAllIocs() {
+  sfxClick();
+  const allIocs = (_analysisData && _analysisData.harvested_iocs) ? _analysisData.harvested_iocs : [];
+  if (!allIocs.length) return;
+  const text = allIocs.map(i => `[${i.ioc_type || i.type}] ${i.value} (Packets: ${(i.packet_references || []).join(', ')})`).join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    sfxSuccess();
+    showToast(`Copied ${allIocs.length} IOCs to clipboard!`, '📋');
+  });
+}
+
+// ── User Authentication & Analyst Management ──────────────────────────────
+function toggleUserMenu() {
+  sfxClick();
+  const m = document.getElementById('user-menu');
+  m.classList.toggle('hidden');
+}
+function toggleExportMenu() {
+  sfxClick();
+  const m = document.getElementById('export-menu');
+  m.classList.toggle('hidden');
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#user-badge-btn') && !e.target.closest('#user-menu')) {
+    document.getElementById('user-menu').classList.add('hidden');
+  }
+  if (!e.target.closest('#export-btn') && !e.target.closest('#export-menu')) {
+    document.getElementById('export-menu').classList.add('hidden');
+  }
+});
+
+function openLoginModal() {
+  sfxClick();
+  document.getElementById('user-menu').classList.add('hidden');
+  document.getElementById('login-modal').classList.remove('hidden');
+}
+function closeLoginModal() {
+  document.getElementById('login-modal').classList.add('hidden');
+}
+
+const PRESET_ACCOUNTS = {
+  admin:   { username: 'admin', role: 'Lead SOC Analyst', avatar: '🛡️', clearance: 'Tier 3 - Full Decryption' },
+  analyst: { username: 'analyst', role: 'Senior Forensics Specialist', avatar: '🔍', clearance: 'Tier 2 - Packet Forensics' },
+  operator:{ username: 'operator', role: 'Incident Responder', avatar: '⚡', clearance: 'Tier 2 - Triage' },
+  guest:   { username: 'guest', role: 'Compliance Auditor', avatar: '📋', clearance: 'Tier 1 - Read Only' },
+};
+
+function fillLoginPreset(key) {
+  sfxClick();
+  const p = PRESET_ACCOUNTS[key];
+  if (!p) return;
+  document.getElementById('login-username').value = p.username;
+  document.getElementById('login-role').value = p.role;
+}
+
+async function quickSwitchUser(username) {
+  sfxClick();
+  const preset = PRESET_ACCOUNTS[username];
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password: 'password', role: preset ? preset.role : null })
+    });
+    const d = await res.json();
+    if (d.success) {
+      updateUserUI(d.user);
+      document.getElementById('user-menu').classList.add('hidden');
+      sfxSuccess();
+      showToast(`Switched role to ${d.user.role}`, '🛡️');
+    }
+  } catch (e) {
+    showToast('Failed to switch role', '⚠️');
+  }
+}
+
+async function submitLogin(e) {
+  e.preventDefault();
+  const username = document.getElementById('login-username').value;
+  const password = document.getElementById('login-password').value;
+  const role     = document.getElementById('login-role').value;
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, role })
+    });
+    const d = await res.json();
+    if (d.success) {
+      updateUserUI(d.user);
+      closeLoginModal();
+      sfxSuccess();
+      showToast(`Authenticated as ${d.user.name}`, '🛡️');
+    }
+  } catch (err) {
+    showToast('Authentication failed', '❌');
+  }
+}
+
+async function logoutAnalyst() {
+  sfxClick();
+  try {
+    const res = await fetch('/api/auth/logout', { method: 'POST' });
+    const d = await res.json();
+    updateUserUI(d.user);
+    document.getElementById('user-menu').classList.add('hidden');
+    showToast('Signed out (Switched to Guest Auditor)', '📋');
+  } catch (e) {}
+}
+
+function updateUserUI(user) {
+  const icon = user.avatar === 'shield' ? '🛡️' : (user.avatar === 'search' ? '🔍' : (user.avatar === 'zap' ? '⚡' : '📋'));
+  document.getElementById('nav-avatar-icon').textContent = icon;
+  document.getElementById('nav-user-name').textContent = user.name;
+  document.getElementById('nav-user-role').textContent = user.role;
+
+  document.getElementById('dropdown-avatar').textContent = icon;
+  document.getElementById('dropdown-user-name').textContent = user.name;
+  document.getElementById('dropdown-user-role').textContent = user.role;
+  document.getElementById('dropdown-clearance').textContent = user.clearance || 'Tier 2';
+}
+
+// ── Export Report ──────────────────────────────────────────────────────────
+function exportReport(type) {
+  sfxClick();
+  document.getElementById('export-menu').classList.add('hidden');
+  showToast(`Generating ${type.toUpperCase()} forensic dossier...`, '⏳');
+  window.location.href = `/api/export/${type}`;
+}
+
+// ── Helper Utilities ───────────────────────────────────────────────────────
 function showError(msg) {
   const b = document.getElementById('error-banner');
   document.getElementById('error-text').textContent = msg;
-  b.style.display = 'flex';
+  b.classList.remove('hidden');
 }
 function hideError() {
-  document.getElementById('error-banner').style.display = 'none';
+  document.getElementById('error-banner').classList.add('hidden');
 }
 function setText(id, val) {
   const el = document.getElementById(id);
@@ -790,13 +2329,21 @@ function setText(id, val) {
 function esc(s) {
   if (!s) return '';
   return String(s)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// ── Keyboard shortcuts ─────────────────────────────────────────────────────
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeModal();
+// ── Keyboard Shortcuts ─────────────────────────────────────────────────────
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeModal();
+    closeLoginModal();
+    closeBenchmarkModal();
+    closeIocModal();
+  } else if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+    e.preventDefault();
+    document.getElementById('packet-search').focus();
+  }
 });
 </script>
 </body>

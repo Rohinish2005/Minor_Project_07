@@ -13,11 +13,14 @@ from pcap_ai_parser.analyzer.byte_normalizer import (
     to_hex_stream,
 )
 from pcap_ai_parser.analyzer.decoder import DecodedArtifact, PayloadDecoder
+from pcap_ai_parser.analyzer.tls_parser import TlsParser, TlsRecord
 
 __all__ = [
     "ByteNormalization",
     "DecodedArtifact",
     "PayloadDecoder",
+    "TlsParser",
+    "TlsRecord",
     "extract_printable_strings",
     "normalize_payload",
     "to_ascii_text",

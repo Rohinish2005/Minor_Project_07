@@ -217,6 +217,63 @@ def generate_pdf_report(analysis_data: dict[str, Any], output_path: str | Path) 
     story.append(t_sev)
     story.append(Spacer(1, 14))
 
+    # ── AI / Machine Learning Threat Intelligence ─────────────────────────────
+    ml_intel = analysis_data.get("ml_intelligence", {})
+    feat_imps = ml_intel.get("feature_importances", {})
+    if feat_imps:
+        story.append(Paragraph("AI Threat Intelligence & Feature Attribution (Random Forest)", h1_style))
+        ml_desc = (
+            f"Supervised 16-D Random Forest classifier ({exec_sum.get('ml_model_architecture', 'Random Forest')}) "
+            f"identified <b>{ml_intel.get('ml_malicious_count', 0)}</b> anomalous/malicious packets. "
+            f"Below are the top discriminating features and attribution weights derived from Gini impurity reductions:"
+        )
+        story.append(Paragraph(ml_desc, subtitle_style))
+        story.append(Spacer(1, 6))
+
+        # Top 6 features
+        sorted_feats = sorted(feat_imps.items(), key=lambda x: x[1], reverse=True)[:6]
+        ml_rows = [
+            [
+                Paragraph("Rank", header_style),
+                Paragraph("Feature Name", header_style),
+                Paragraph("Importance Weight", header_style),
+                Paragraph("Analytical Interpretation", header_style),
+            ]
+        ]
+        feat_descriptions = {
+            "attack_token_density": "Frequency of exploit tokens (SQLi, cmd injection, traversal)",
+            "encoding_artifacts_count": "Presence of multi-layer Base64, Hex, URL, or Unicode encodings",
+            "shannon_entropy": "Payload randomness indicating packed, encrypted, or obfuscated C2",
+            "ioc_matches_count": "Direct hits against validated threat intelligence indicators",
+            "port_risk_flag": "Traffic routed over high-risk or lateral movement network ports",
+            "special_char_ratio": "Non-alphanumeric punctuation density typical in command injection",
+            "printable_ratio": "Proportion of ASCII printable characters in packet payload",
+            "payload_ratio": "Ratio of application payload to overall wire packet size",
+            "null_byte_ratio": "Presence of null bytes typical in binary exploits and memory corruption",
+            "distinct_bytes": "Byte diversity in the payload buffer",
+        }
+        for rank, (fname, weight) in enumerate(sorted_feats, 1):
+            desc = feat_descriptions.get(fname, "Standardized forensic network feature")
+            ml_rows.append([
+                Paragraph(f"#{rank}", body_bold),
+                Paragraph(f"<code>{fname}</code>", body_style),
+                Paragraph(f"<b>{weight * 100:.2f}%</b>", body_style),
+                Paragraph(desc, body_style),
+            ])
+
+        t_ml = Table(ml_rows, colWidths=[40, 160, 95, 245])
+        t_ml.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ])
+        )
+        story.append(t_ml)
+        story.append(Spacer(1, 14))
+
     # ── Harvested IOCs Table ──────────────────────────────────────────────────
     iocs = analysis_data.get("harvested_iocs", [])
     if iocs:
